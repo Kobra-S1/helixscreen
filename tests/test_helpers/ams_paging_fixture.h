@@ -46,6 +46,7 @@ using helix::ui::fpath::get_data;
 
 constexpr int kSlotsPerUnit = 4;
 constexpr int kOwnNumberBase = 100;
+constexpr uint32_t kSlotColorBase = 0x100000; ///< slot g is colored kSlotColorBase + g
 
 struct UnitSpec {
     std::string name;
@@ -104,6 +105,7 @@ class PagedFleet : public AmsBackendMock {
                 slot.slot_index = s;
                 slot.global_index = unit.first_slot_global_index + s;
                 slot.extruder_name = specs[pos].extruder;
+                slot.color_rgb = kSlotColorBase + static_cast<uint32_t>(slot.global_index);
                 unit.slots.push_back(slot);
             }
             info.units.push_back(unit);
@@ -113,6 +115,9 @@ class PagedFleet : public AmsBackendMock {
         info.total_slots = first_slot;
         info.current_slot = loaded_slot;
         info.filament_loaded = loaded_slot >= 0;
+        info.pending_target_slot = pending_slot;
+        if (action)
+            info.action = *action;
         return info;
     }
 
@@ -143,6 +148,7 @@ class PagedFleet : public AmsBackendMock {
     mutable int info_reads = 0;              ///< get_system_info() calls, a full copy each
     int loaded_slot = 2 * kSlotsPerUnit + 1; ///< a bay of unit 2
     int drying_unit = kOwnNumberBase + 6;    ///< by the unit's own number
+    int pending_slot = -1;                   ///< a toolchange's target, -1 for none
     [[nodiscard]] int get_bowden_progress() const override {
         return bowden_progress;
     }
