@@ -49,6 +49,9 @@ class AmsPanelTestAccess {
     static bool is_open(const AmsOverviewPanel& p) {
         return p.open_;
     }
+    static int pages_refreshes(const AmsOverviewPanel& p) {
+        return p.pages_refreshes_;
+    }
     static const std::vector<helix::ui::UnitPage>& pages(const AmsOverviewPanel& p) {
         return p.pages_;
     }
@@ -57,6 +60,9 @@ class AmsPanelTestAccess {
     }
     static lv_obj_t* path_canvas(const AmsOverviewPanel& p) {
         return p.detail_path_canvas_;
+    }
+    static lv_obj_t* system_path(const AmsOverviewPanel& p) {
+        return p.system_path_;
     }
     static std::vector<lv_obj_t*> unit_cards(const AmsOverviewPanel& p) {
         std::vector<lv_obj_t*> out;
