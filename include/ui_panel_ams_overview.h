@@ -308,7 +308,11 @@ class AmsOverviewPanel : public PanelBase {
 
     // Observers
     ObserverGuard slots_version_observer_;
-    ObserverGuard current_slot_observer_;    ///< Reactive highlight update when active slot changes
+    ObserverGuard current_slot_observer_; ///< Reactive highlight update when active slot changes
+    /// A load in progress: the strand moving, the target named, unload turning to load.
+    ObserverGuard path_segment_observer_;
+    ObserverGuard pending_target_observer_;
+    ObserverGuard action_observer_;
     ObserverGuard external_spool_observer_;  ///< Reactive updates when external spool color changes
     ObserverGuard bypass_active_observer_;   ///< Active ring follows bypass engage/disengage
     ObserverGuard filament_loaded_observer_; ///< Bypass path follows the toolhead sensor
@@ -359,7 +363,7 @@ class AmsOverviewPanel : public PanelBase {
     void update_unit_card(UnitCard& card, const helix::AmsUnit& unit,
                           const helix::AmsBackend& backend);
     void create_mini_bars(UnitCard& card, const helix::AmsUnit& unit);
-    void refresh_system_path(const helix::AmsSystemInfo& info, int current_slot);
+    void refresh_system_path(const helix::AmsSystemInfo& info);
     /// Re-sample every unit card's centre and push it to the path canvas. Must run
     /// on every card-row scroll, not just on refresh - see on_cards_row_scrolled().
     /// @param relayout flush pending layout first; false on the scroll path, where

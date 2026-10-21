@@ -250,7 +250,6 @@ void AmsOverviewPanel::refresh_units() {
 
     const auto snapshot = AmsState::instance().system_info();
     const AmsSystemInfo& info = *snapshot;
-    int current_slot = lv_subject_get_int(AmsState::instance().get_current_slot_subject());
 
     int new_unit_count = static_cast<int>(info.units.size());
     int old_unit_count = static_cast<int>(unit_cards_.size());
@@ -279,7 +278,7 @@ void AmsOverviewPanel::refresh_units() {
     // Art flattens at its widget's size, so the row is sized first, then given
     // back the height the path's tubes need, and only then drawn.
     layout_unit_row();
-    refresh_system_path(info, current_slot);
+    refresh_system_path(info);
     fit_path_room();
     for (auto& uc : unit_cards_) {
         if (uc.unit_index >= 0 && uc.unit_index < new_unit_count)
@@ -873,7 +872,7 @@ void AmsOverviewPanel::on_cards_row_scrolled(lv_event_t* e) {
         self->push_unit_anchors(/*relayout=*/false);
 }
 
-void AmsOverviewPanel::refresh_system_path(const AmsSystemInfo& info, int current_slot) {
+void AmsOverviewPanel::refresh_system_path(const AmsSystemInfo& info) {
     if (!system_path_)
         return;
 
@@ -882,11 +881,14 @@ void AmsOverviewPanel::refresh_system_path(const AmsSystemInfo& info, int curren
 
     push_unit_anchors(/*relayout=*/true);
 
-    int active_unit = info.get_active_unit_index();
-    ui_system_path_canvas_set_active_unit(system_path_, active_unit);
+    // The route follows the slot a toolchange is moving, as the unit view's does: the
+    // target while it loads, the seated slot otherwise. The canvas counts units by position.
+    const int path_slot = info.path_active_slot();
+    ui_system_path_canvas_set_active_unit(system_path_, info.get_unit_position_for_slot(path_slot));
 
-    if (current_slot >= 0) {
-        const SlotInfo* slot = info.get_slot_global(current_slot);
+    // Set filament color from active slot
+    if (path_slot >= 0) {
+        const SlotInfo* slot = info.get_slot_global(path_slot);
         if (slot) {
             ui_system_path_canvas_set_active_color(system_path_, slot->color_rgb);
         }
@@ -969,8 +971,8 @@ void AmsOverviewPanel::refresh_system_path(const AmsSystemInfo& info, int curren
 
     // Translate active slot's virtual tool number to physical nozzle index
     int active_tool = -1;
-    if (current_slot >= 0) {
-        const SlotInfo* active_slot = info.get_slot_global(current_slot);
+    if (path_slot >= 0) {
+        const SlotInfo* active_slot = info.get_slot_global(path_slot);
         if (active_slot && active_slot->mapped_tool >= 0) {
             auto it = tool_layout.virtual_to_physical.find(active_slot->mapped_tool);
             if (it != tool_layout.virtual_to_physical.end()) {
@@ -1010,7 +1012,7 @@ void AmsOverviewPanel::refresh_system_path(const AmsSystemInfo& info, int curren
     // compute_tool_badge_labels() owns that decision.
     {
         const auto badges =
-            ams_draw::compute_tool_badge_labels(tool_layout, info, current_slot, active_tool);
+            ams_draw::compute_tool_badge_labels(tool_layout, info, path_slot, active_tool);
         std::vector<const char*> badge_text;
         badge_text.reserve(badges.labels.size());
         for (const std::string& badge : badges.labels) {
