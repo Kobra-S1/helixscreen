@@ -24,6 +24,36 @@ namespace helix {
 /// requires `friend class CameraStreamTestAccess;` on CameraStream.
 class CameraStreamTestAccess {
   public:
+    /// Consecutive stream failures the worker tolerates before giving up.
+    static constexpr int max_stream_failures() {
+        return CameraStream::kMaxStreamFailures;
+    }
+
+    /// Puts the stream where stream_thread_func() has it once the response
+    /// headers are in, without a worker or a connection.
+    static void begin_multipart(CameraStream& s, const std::string& boundary) {
+        s.boundary_ = boundary;
+        s.splitter_.set_boundary(boundary);
+        s.running_.store(true);
+    }
+
+    static void feed_body(CameraStream& s, const std::string& data) {
+        s.on_stream_body(data.data(), data.size());
+    }
+
+    static size_t buffered_stream_bytes(const CameraStream& s) {
+        return s.splitter_.buffered();
+    }
+
+    static constexpr size_t max_buffered_stream_bytes() {
+        return CameraStream::kMaxBufferedStreamBytes;
+    }
+
+    /// Ends what begin_multipart() began.
+    static void end_multipart(CameraStream& s) {
+        s.running_.store(false);
+    }
+
     /// Leave the stream as a worker that died on its own does (out of memory):
     /// not running, its std::thread (stored in `stream_thread_`, exactly as
     /// start() does) finished.
