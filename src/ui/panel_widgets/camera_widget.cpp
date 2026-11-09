@@ -46,6 +46,7 @@ static char s_feed_label_buf[64];
 static helix::WidgetSubjects s_subjects{"CameraWidgetSubjects"};
 static const char* const kDefaultCameraStatusKey = TR_NOOP("No Camera");
 static constexpr size_t kStatusCapacity = 64;
+static constexpr int kHomePreviewMaxFps = 5;
 
 static void camera_widget_init_subjects() {
     s_subjects.ensure_init([] {
@@ -392,6 +393,7 @@ void CameraWidget::start_stream() {
         [this](lv_draw_buf_t* frame) {
             // Re-evaluate fps on the UI thread (overlay/edit state is UI-thread only)
             update_stream_fps();
+            view_.decode_for(fullscreen_image_ ? fullscreen_image_ : camera_image_);
 
             // The tile under an open fullscreen view follows too: CameraView
             // frees the buffers of an earlier frame size once every image has
@@ -528,7 +530,10 @@ void CameraWidget::update_stream_fps() {
         return;
     }
 
-    view_.set_max_fps(view_.target_fps()); // Normal — capped at configured fps
+    // Fullscreen shows the camera's configured rate; a preview on the home screen only
+    // has to look alive, and decoding is the largest cost on a single-core board.
+    view_.set_max_fps(fullscreen_overlay_ ? view_.target_fps()
+                                          : std::min(view_.target_fps(), kHomePreviewMaxFps));
 }
 
 void CameraWidget::set_status_text(const char* text) {

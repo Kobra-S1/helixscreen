@@ -340,6 +340,17 @@ void CameraView::set_max_fps(int fps) {
     }
 }
 
+void CameraView::decode_for(lv_obj_t* image) {
+    if (!sink_ || !image) {
+        return;
+    }
+    const int width = lv_obj_get_content_width(image);
+    const int height = lv_obj_get_content_height(image);
+    if (width > 0 && height > 0 && sink_->set_target_size(width, height)) {
+        retune(*shared_);
+    }
+}
+
 void CameraView::apply_transform(const nlohmann::json& transform_config) {
     if (!sink_) {
         return;

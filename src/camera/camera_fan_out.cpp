@@ -129,6 +129,12 @@ bool CameraFanOut::Sink::set_max_fps(int fps) {
     return max_fps_.exchange(fps, std::memory_order_relaxed) != fps;
 }
 
+bool CameraFanOut::Sink::set_target_size(int w, int h) {
+    const bool w_changed = target_w_.exchange(w, std::memory_order_relaxed) != w;
+    const bool h_changed = target_h_.exchange(h, std::memory_order_relaxed) != h;
+    return w_changed || h_changed;
+}
+
 void CameraFanOut::Sink::retire_buffers(RetiredPtr& retired) {
     for (lv_draw_buf_t** buf : {&front_, &back_}) {
         if (*buf) {

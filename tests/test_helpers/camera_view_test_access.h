@@ -37,6 +37,10 @@ class CameraViewTestAccess {
         return v.shared_ ? v.shared_->fan_out.get() : nullptr;
     }
 
+    static void set_target_fps(CameraView& v, int fps) {
+        v.target_fps_ = fps;
+    }
+
     static void adopt(CameraView& v, std::unique_ptr<CameraStream> stream, WebcamInfo feed) {
         auto shared = std::make_shared<CameraView::Shared>();
         shared->feed = feed;

@@ -149,6 +149,13 @@ class CameraStreamTestAccess {
         return s.stream_thread_.joinable();
     }
 
+    /// As if the stream, already registered by start(), had decoded a frame.
+    static void pretend_running_with_frame(CameraStream& s, int w, int h) {
+        s.running_.store(true);
+        s.ensure_buffers(w, h);
+        s.has_frame_ = true;
+    }
+
     /// The size frames decode to; 0 x 0 decodes at camera resolution.
     static std::pair<int, int> target_size(const CameraStream& s) {
         return CameraStream::unpack_size(s.target_size_.load());

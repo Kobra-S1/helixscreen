@@ -109,6 +109,8 @@ class CameraFanOut {
         /// Frames per second this view wants; 0 pauses it, -1 is unlimited.
         /// @return whether that changed anything.
         bool set_max_fps(int fps);
+        /// The size this view shows frames at. Returns false when it already was.
+        bool set_target_size(int w, int h);
 
       private:
         friend class CameraFanOut;

@@ -118,6 +118,12 @@ class CameraView {
     /// the fastest rate its views want. No-op without a stream.
     void set_max_fps(int fps);
 
+    /// Decode frames just large enough to cover @p image instead of the size
+    /// given at start. The owner calls this with each frame, since a layout can
+    /// change the box; an image not laid out yet changes nothing. No-op without
+    /// a stream or image.
+    void decode_for(lv_obj_t* image);
+
     /// Re-apply rotation/flip from @p transform_config to this view's frames.
     void apply_transform(const nlohmann::json& transform_config);
 

@@ -221,7 +221,8 @@ class CameraStream {
      * @brief Downscaled copy of the newest frame of the running stream showing @p feed.
      *
      * The copy is owned by the caller; nothing points into a stream's buffers.
-     * Empty when that stream is not running or has not decoded a frame yet.
+     * Empty when that stream is not running, has not decoded a frame yet, or
+     * decodes smaller than @p max_w x @p max_h, as for a home preview.
      */
     static CameraFrame latest_running_frame(const WebcamInfo& feed, int max_w, int max_h);
 

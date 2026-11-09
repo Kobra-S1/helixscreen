@@ -205,6 +205,52 @@ class MjpegServer : public test::LoopbackHttpServer {
 
 } // namespace
 
+TEST_CASE_METHOD(CameraViewFixture, "CameraView: decode_for sizes the decode to an image",
+                 "[camera][camera_view]") {
+    using Size = std::pair<int, int>;
+    CameraView view;
+    REQUIRE(view.start_feed(feed(), nlohmann::json::object(), {}, nullptr, nullptr, 272, 480));
+    const auto decode_target = [&view] {
+        return CameraStreamTestAccess::target_size(*CameraViewTestAccess::stream(view));
+    };
+    REQUIRE(decode_target() == Size{272, 480});
+
+    lv_obj_t* image = lv_image_create(test_screen());
+
+    SECTION("an image laid out at its size") {
+        lv_obj_set_size(image, 131, 129);
+        lv_obj_update_layout(test_screen());
+        view.decode_for(image);
+        CHECK(decode_target() == Size{131, 129});
+    }
+
+    SECTION("a larger view of the same camera still gets its size") {
+        CameraView large;
+        REQUIRE(large.start_feed(feed(), nlohmann::json::object(), {}, nullptr, nullptr, 272, 480));
+        lv_obj_set_size(image, 131, 129);
+        lv_obj_update_layout(test_screen());
+        view.decode_for(image);
+        CHECK(decode_target() == Size{272, 480});
+        large.stop({});
+        CHECK(decode_target() == Size{131, 129});
+    }
+
+    SECTION("an image with no size yet changes nothing") {
+        lv_obj_set_size(image, 0, 0);
+        lv_obj_update_layout(test_screen());
+        view.decode_for(image);
+        CHECK(decode_target() == Size{272, 480});
+    }
+
+    SECTION("no image changes nothing") {
+        view.decode_for(nullptr);
+        CHECK(decode_target() == Size{272, 480});
+    }
+
+    view.stop({});
+    drain();
+}
+
 TEST_CASE_METHOD(CameraViewFixture,
                  "CameraView: two views of one MJPEG camera share one client, each turned its way",
                  "[camera][camera_view][slow]") {
