@@ -358,8 +358,10 @@ class AmsState {
      * Called after Moonraker discovery completes. Discovery names at most one
      * filament system (FILAMENT_MANAGEMENT.md § "One Filament System per
      * Printer"); this creates its backend, registers it, starts it and syncs.
-     * Does nothing when no system is detected, in mock mode, or when a backend
-     * is already registered.
+     * Does nothing when no system is detected or in mock mode. Called again with
+     * the backend built (Klipper restart, reconnect), it keeps the backend while the
+     * hardware fingerprint is unchanged and rebuilds it when it differs. A backend
+     * not built here (mock, set_backend) stays.
      *
      * @param hardware Discovered printer hardware
      * @param api IMoonrakerAPI instance for making API calls
@@ -2564,6 +2566,8 @@ class AmsState {
                                helix::Subject (&subjects)[kMaxSlots]);
 
     AmsBackendRegistry registry_;
+    /// Fingerprint of the discovery that built the backend; empty for any other backend.
+    std::optional<size_t> backends_built_from_;
     uint64_t backend_generation_ = 0; ///< backend_generation()
     helix::PendingToolMapRestore pending_tool_map_restore_;
     bool initialized_ = false;
