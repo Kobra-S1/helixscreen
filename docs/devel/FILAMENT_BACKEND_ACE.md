@@ -183,9 +183,8 @@ toolhead through the one hub `rdm_sensor` watches.
   it: `ACE_START_DRYING INSTANCE=N TEMP= DURATION=` and `ACE_STOP_DRYING INSTANCE=N`
   (`#dryer_instance_argument`). **Without `INSTANCE=` the driver acts on every unit**, so
   the backend never omits it once it has seen this driver. The limits are the ACE Pro
-  defaults (`src/printer/ace_slot_parse.cpp#ace_pro_dryer_info`): the driver checks each
-  unit against its configured `max_dryer_temperature` (60 by default) but does not
-  publish it.
+  defaults (`src/printer/ace_slot_parse.cpp#ace_pro_dryer_info`), and each unit's
+  `max_dryer_temperature`, where the driver publishes it, replaces the temperature limit.
 
 **REST surface** (`ace_status.py`; used when no slot-bearing object answers the initial
 query). **The REST path shows one unit only**: instance 0, at unit 0. The backend polls
@@ -236,7 +235,7 @@ The native GoKlipper `filament_hub.get_status()` is **flat and single-hub** (one
 | `dryer.status` | string | Dryer running/idle |
 | `dryer.target_temp` | int | Dryer target temperature |
 | `dryer.duration` | int | Configured drying duration |
-| `dryer.remain_time` | int | Remaining drying time in seconds on both generations; `duration` is minutes on the ACE Pro and seconds on the ACE 2 Pro (`src/printer/ace_slot_parse.cpp#dryer_duration_minutes`) |
+| `dryer.remain_time` | int | Remaining drying time in seconds on both generations; `duration` is minutes, or seconds where it exceeds 720 (ACE 2 Pro on some drivers) (`src/printer/ace_slot_parse.cpp#dryer_duration_minutes`) |
 | `temp` | int | Hub temperature |
 | `slots[]` | array | Per-slot state (4 entries) |
 | `slots[].index` | int | Slot index |

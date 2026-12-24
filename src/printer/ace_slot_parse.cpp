@@ -143,6 +143,9 @@ void DryerDelta::apply(DryerInfo& dryer) const {
     if (remaining_min) {
         dryer.remaining_min = *remaining_min;
     }
+    if (max_temp_c && *max_temp_c >= dryer.min_temp_c) {
+        dryer.max_temp_c = *max_temp_c;
+    }
 }
 
 DryerDelta read_dryer_state(const json& data) {
@@ -157,6 +160,10 @@ DryerDelta read_dryer_state(const json& data) {
     // reading and wins.
     if (auto v = ams::read_field<float>(data, "temp")) {
         d.current_temp_c = *v;
+    }
+    // The ACEPRO driver states each unit's configured limit.
+    if (auto v = ams::read_field<float>(data, "max_dryer_temperature")) {
+        d.max_temp_c = *v;
     }
 
     const json* dryer = json_util::find_object(data, "dryer");
@@ -204,9 +211,7 @@ int dryer_remaining_minutes(int remain_time_s) {
 }
 
 int dryer_duration_minutes(int duration) {
-    // The longest cycle an ACE Pro accepts, in minutes.
-    constexpr int kAceProMaxDurationMin = 480;
-    return duration > kAceProMaxDurationMin ? dryer_remaining_minutes(duration) : duration;
+    return duration > kDryerMaxDurationMin ? dryer_remaining_minutes(duration) : duration;
 }
 
 void apply_dryer_state(const json& data, DryerInfo& out) {

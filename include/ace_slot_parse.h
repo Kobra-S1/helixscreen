@@ -83,6 +83,8 @@ struct DryerDelta {
     std::optional<float> target_temp_c;
     std::optional<int> duration_min;
     std::optional<int> remaining_min;
+    /// `max_dryer_temperature`, the ACEPRO driver's limit for this unit.
+    std::optional<float> max_temp_c;
 
     /// Overlays the fields this delta carries; an omitted field keeps its value.
     void apply(DryerInfo& dryer) const;
@@ -94,8 +96,8 @@ struct DryerDelta {
 /// whole minutes rounded up (a running cycle never reads as 0 left).
 [[nodiscard]] int dryer_remaining_minutes(int remain_time_s);
 
-/// The firmware's dryer `duration` as minutes. The ACE Pro states minutes
-/// (30-480); the ACE 2 Pro states seconds, which for any cycle exceed 480.
+/// The firmware's dryer `duration` as minutes. Minutes run up to
+/// kDryerMaxDurationMin; a larger value is an ACE 2 Pro stating seconds.
 [[nodiscard]] int dryer_duration_minutes(int duration);
 
 /// Fold one status-shaped object's dryer state into @p dryer, under either
