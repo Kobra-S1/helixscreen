@@ -609,3 +609,14 @@ TEST_CASE("ACE judges a tool on the slot the driver numbers it",
     CHECK(preflight.checks[0].severity == helix::ToolCheck::Severity::EmptySlot);
     CHECK(preflight.has_block());
 }
+
+TEST_CASE_METHOD(UnitsFixture, "ACE each unit's dryer keeps its own limit and long durations",
+                 "[ams][ace][multiunit][acepro][dryer]") {
+    start(2, -1, 1, [](json& status) {
+        status["ace_instance_1"]["max_dryer_temperature"] = 65;
+        status["ace_instance_1"]["dryer_status"]["duration"] = 720;
+    });
+    CHECK(helper.get_dryer_info(0).max_temp_c == 55.0f);
+    CHECK(helper.get_dryer_info(1).max_temp_c == 65.0f);
+    CHECK(helper.get_dryer_info(1).duration_min == 720);
+}
