@@ -14,13 +14,13 @@ from ..kit import UnitDef
 SPOOL_R = 0.25
 # Each post carries a spool PAIR_HALF to either side; the posts stand further apart than a pair's spools, so the
 # gap between the two pairs shows.
-PAIR_HALF, POSTS = 0.125, (0.235, 0.815)
+PAIR_HALF, POSTS = 0.11, (0.22, 0.8)
 LANE_COUNTS = (3, 4)
 BEAM_H, BEAM_D = 0.07, 0.16
 SPOOL_Y = BEAM_D / 2 + 0.06
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
 # The bar the spools turn on reaches past the outer flange of each, ending in a cap.
-AXLE_R, AXLE_HALF = 0.036, PAIR_HALF + 0.105
+AXLE_R, AXLE_HALF = 0.036, PAIR_HALF + 0.092
 POST_HALF, STEM_R, POST_D = 0.045, 0.019, 0.05
 # The guide bar reaches over both spools of its post.
 GUIDE_HALF, GUIDE_H = 0.15, 0.036
