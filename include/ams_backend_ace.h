@@ -398,6 +398,8 @@ class AmsBackendAce : public AmsEngineBackend, public helix::ILoadedLaneKey {
     bool judge_insert_locked(SlotInfo& slot, const std::optional<helix::ams::SpoolEvidence>& before,
                              const helix::ams::SpoolEvidence& inserted);
     void judge_waiting_inserts();
+    /// The slot's tag state as this driver means it.
+    [[nodiscard]] helix::ace::TagRead tag_read_of(const helix::ace::SlotDelta& entry) const;
     void note_tag_frame_locked(int slot_index, const helix::ace::SlotDelta& entry,
                                std::optional<bool> present);
     /// Forget every bay's past: a new session, or units that moved.
