@@ -205,7 +205,16 @@ void AmsBackendAce::on_started() {
         own_op_ = AmsAction::IDLE;
     }
 
-    open_lane_record_store("ace");
+    bool driver_writes_lane_data = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        driver_writes_lane_data = !discovered_instances_.empty();
+    }
+    if (driver_writes_lane_data) {
+        open_lane_record_store("ace", kOverrideNamespace);
+    } else {
+        open_lane_record_store("ace");
+    }
 
     // start() refuses to run without a client, but a directly-constructed
     // backend (tests) reaches here with none and the query below would
@@ -2769,6 +2778,14 @@ void AmsBackendAce::file_hub_reading_locked(int slot_index, helix::ams::Observat
         helix::ace::yield_to_record(hub, helix::ams::lane_sources(lane).record);
     }
     helix::ams::ingest(lane, hub);
+}
+
+void AmsBackendAce::configure_lane_record_store_locked(
+    helix::ams::FilamentSlotOverrideStore& store) {
+    helix::ams::ExtrasFields fields;
+    fields.remaining_weight = true;
+    fields.spoolman_link = true;
+    store.set_extras_fields(fields);
 }
 
 } // namespace helix

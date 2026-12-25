@@ -331,7 +331,10 @@ Where an edit goes depends on the driver:
   (`src/printer/ams_backend_ace.cpp#file_hub_reading_locked`, `helix::ace::yield_to_record`);
   a different spool going in clears the record and the hub's reading shows again.
 
-Either way the lane record (`lane_data`) carries the rest: brand, spool, weights, temperatures.
+Either way the lane record carries the rest: brand, spool, weights, temperatures. On the
+ACEPRO driver that record lives in `helix-screen-ace-overrides`, by slot: the driver writes
+`lane_data` itself, by tool (`FILAMENT_SLOT_METADATA.md`, extras namespaces). With the
+driver's lane sync turned off, nothing publishes `lane_data` for slicers.
 A write that does not reach the printer refuses the edit and saves nothing. The REST bridge also reports `temp_min`/`temp_max`;
 they stand unless a user edit moved the slot's temperatures this session. The stored
 record keeps a nozzle temperature for every edit, the hub's own included, so it cannot

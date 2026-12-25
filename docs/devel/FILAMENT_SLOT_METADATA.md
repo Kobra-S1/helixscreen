@@ -152,7 +152,7 @@ Each backend owns one store, keyed by its `backend_id`:
 |---------|--------------|-----------|
 | `AmsBackendAd5xIfs` | `ifs` | `lane_data`; `helix-screen-ifs-overrides` (extras) where the firmware writes `lane_data` (`helix::lane_writer`) |
 | `AmsBackendSnapmaker` (and `AmsBackendMultiAce`) | `snapmaker` | `lane_data` |
-| `AmsBackendAce` | `ace` | `lane_data` |
+| `AmsBackendAce` | `ace` | `lane_data`; `helix-screen-ace-overrides` (extras) on the ACEPRO driver |
 | `AmsBackendCfs` | `cfs` | `lane_data` |
 | `AmsBackendQidi` | `qidi` | `lane_data` |
 | `AmsBackendToolChanger` (and `AmsBackendIndx`) | `toolchanger` | `lane_data` |
@@ -179,6 +179,13 @@ from plugin API 1.12; `include/firmware_lane_writer.h`): its private store keeps
 brand and name too, as a fallback for text the edit command cannot carry, and the
 firmware's `ifs_materials` status gives the spool id, brand and name as `Firmware`
 (`FILAMENT_BACKEND_AD5X_IFS.md`).
+
+The ACEPRO driver (`ace_instance_N` objects) also writes `lane_data` itself, one
+record per tool: `lane` is the tool number, which is not the slot index where a
+printer keeps tools of its own ahead of the ACE units. HelixScreen neither reads
+those records as slots nor writes there; its private store also keeps the
+Spoolman link, which the driver holds nowhere. Records written to `lane_data`
+before this stay there and are not read.
 
 ---
 

@@ -5,7 +5,7 @@
 //
 // On most printers with a filament system HelixScreen either reads lane_data
 // from the firmware's own plugin (AFC, Happy Hare) or writes it as the only
-// writer (AD5X IFS, CFS, ACE). Some firmwares grow their own lane_data writer
+// writer (AD5X IFS, CFS, ACE without the ACEPRO driver). Some firmwares grow their own lane_data writer
 // later, and once they do, lane_data must keep one writer: HelixScreen sends
 // every slot edit through the firmware's edit command, with every field the
 // record carries, and keeps its own notes in a private namespace.

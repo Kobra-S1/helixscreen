@@ -86,13 +86,16 @@ struct ExtrasFields {
     bool total_weight = true;
     bool brand = true;
     bool spool_name = true;
+    /// The link to a Spoolman spool, for a firmware or driver that holds none.
+    bool spoolman_link = false;
 };
 
 /// The record an extras namespace stores: only what the firmware cannot hold
 /// (colour name, catalog pick, the link to a spool of the printer's registry,
 /// and whichever of @p fields the firmware does not hold) and HelixScreen's
-/// bookkeeping. A Spoolman id, material or colour in it is ignored on read and
-/// never written: the firmware's value is the lane's.
+/// bookkeeping. A material or colour in it is ignored on read and never written:
+/// the firmware's value is the lane's. So is a Spoolman id, unless
+/// ExtrasFields::spoolman_link says the firmware holds none.
 [[nodiscard]] FilamentSlotOverride extras_only(const FilamentSlotOverride& o,
                                                ExtrasFields fields = {});
 

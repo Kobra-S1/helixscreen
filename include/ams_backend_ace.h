@@ -114,6 +114,10 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     [[nodiscard]] PathSegment get_slot_filament_segment(int slot_index) const override;
     [[nodiscard]] PathSegment infer_error_segment() const override;
 
+    /// HelixScreen's own lane records on the ACEPRO driver, which writes
+    /// lane_data itself and numbers its lanes by tool, not by slot.
+    static constexpr const char* kOverrideNamespace = "helix-screen-ace-overrides";
+
     /// Constant capability answers; see BackendTraits.
     static constexpr BackendTraits kTraits = [] {
         BackendTraits t;
@@ -607,6 +611,10 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     [[nodiscard]] helix::printer::DeviceAction feed_assist_action_locked() const;
 
     std::vector<std::string> discovered_instances_;
+
+    // The private store keeps the Spoolman link and weight, which the driver
+    // holds nowhere.
+    void configure_lane_record_store_locked(helix::ams::FilamentSlotOverrideStore& store) override;
 
     /// Which driver surface is talking, from the weakest claim to the strongest.
     /// Raised by what a frame or answer shows, reset by on_started().

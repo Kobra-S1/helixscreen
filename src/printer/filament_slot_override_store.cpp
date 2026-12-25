@@ -392,6 +392,13 @@ FilamentSlotOverride extras_only(const FilamentSlotOverride& o, ExtrasFields fie
     kept.pressure_advance_source = o.pressure_advance_source;
     kept.fingerprint = o.fingerprint;
     kept.local_spool_id = spool_link_of(o).local_spool_id;
+    if (fields.spoolman_link) {
+        set_spool_link(kept, spool_link_of(o));
+        kept.spoolman_filament_id = o.spoolman_filament_id;
+        kept.spoolman_vendor_id = o.spoolman_vendor_id;
+        kept.spoolman_orca_filament_id = o.spoolman_orca_filament_id;
+        kept.spool_link_adopted = o.spool_link_adopted;
+    }
     return kept;
 }
 
