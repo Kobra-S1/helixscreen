@@ -309,7 +309,9 @@ These belong to ValgACE's Moonraker component (`ace_status.py`) and are used **o
 `tag_reading()` keeps a bay's last frame whose `rfid` says identified (`true`, or `2` in
 the integer form): material, color, and `temp_min`/`temp_max` when the frame carries them.
 A finished read that found no tag (`1`), a frame stating the hub's own memory (`false`) or an emptied bay drops it; `0` and
-`3` are a read not finished yet and leave it standing. Both parse paths, the subscription
+`3` are a read not finished yet and leave it standing. On the ACEPRO driver an identified
+read without a material counts as not finished, since the driver looks the material up
+after flagging the tag. Both parse paths, the subscription
 and the REST bridge, record it (`src/printer/ams_backend_ace.cpp#note_tag_frame_locked`).
 
 ### Slot edits
