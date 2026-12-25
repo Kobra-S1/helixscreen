@@ -16,8 +16,10 @@ SPOOL_R = 0.25
 # right and that spool would otherwise hide its post. The posts stand far enough apart for air between the pairs.
 LEFT, RIGHT, POSTS = 0.16, 0.32, (0.29, 1.12)
 LANE_COUNTS = (3, 4)
-BEAM_H, BEAM_D = 0.07, 0.16
-SPOOL_Y = BEAM_D / 2 + 0.06
+# The machine's top beam is wide and flat, and ends just past the posts: the outer spools overhang it.
+BEAM_H, BEAM_D, BEAM_PAST = 0.075, 0.28, 0.13
+# The posts stand on the middle of the beam.
+SPOOL_Y = BEAM_D / 2 - 0.02
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
 # The bar the spools turn on ends in a cap just past the spool's hub; the side without a spool stops shorter.
 AXLE_R, CAP_PAST, BARE = 0.036, 0.022, 0.27
@@ -99,9 +101,9 @@ def draw_art(sc, colors, tier):
     # Which posts carry a spool on their right: all of them with four spools, the first only with three.
     full = [x + RIGHT in centers for x in POSTS]
     reach = [RIGHT + half_width + CAP_PAST if spool_there else BARE for spool_there in full]
-    width = POSTS[1] + RIGHT + half_width + CAP_PAST + 0.04
-    sc.poly([(0.0, 0.0, 0), (width + 0.03, 0.0, 0), (width + 0.03, BEAM_D + 0.05, 0), (0, BEAM_D + 0.05, 0)], "#000", 0.45, blur=True)
-    _box(sc, 0.03, width - 0.01, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
+    x0, x1 = POSTS[0] - BEAM_PAST, POSTS[1] + BEAM_PAST
+    sc.poly([(x0 - 0.03, 0.0, 0), (x1 + 0.04, 0.0, 0), (x1 + 0.04, BEAM_D + 0.05, 0), (x0 - 0.03, BEAM_D + 0.05, 0)], "#000", 0.45, blur=True)
+    _box(sc, x0, x1, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
     # Posts and bars stand behind the spools, which overlap them.
     for x, right in zip(POSTS, reach):
         # The bar goes through the post: draw it first, so the post covers its middle.
