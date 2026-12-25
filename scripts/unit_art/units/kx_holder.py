@@ -12,9 +12,9 @@ from .. import feeder, kit, spool
 from ..kit import UnitDef
 
 SPOOL_R = 0.25
-# Each post carries a spool to its left and one to its right. The offsets are what the shared camera needs for the bar
-# to show between a spool and its post: more to the right, where the near spool would otherwise hide the post.
-LEFT, RIGHT, POSTS = 0.21, 0.37, (0.32, 1.1)
+# Each post carries a spool snug on either side. The right one stands further off, as the shared camera looks from the
+# right and that spool would otherwise hide its post. The posts stand far enough apart for air between the pairs.
+LEFT, RIGHT, POSTS = 0.16, 0.255, (0.29, 1.09)
 LANE_COUNTS = (3, 4)
 BEAM_H, BEAM_D = 0.07, 0.16
 SPOOL_Y = BEAM_D / 2 + 0.06
