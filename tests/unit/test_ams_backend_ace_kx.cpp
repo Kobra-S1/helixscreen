@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Kobra X shared mode: inlets 1-3 are direct-fed T0-T2 ([kx_filament]), inlet 4
+// takes every ACE slot (ACEPRO), and [kx_toolchanger] changes all of them. The
+// direct inlets show as one more unit after the ACE units.
+
+#include "../test_helpers/mock_printer.h"
+#include "ams_backend_ace.h"
+#include "ams_types.h"
+#include "core/update_queue.h"
+#include "fake_moonraker_client.h"
+#include "lane_source_store.h"
+#include "lvgl_test_fixture.h"
+#include "printer_discovery.h"
+#include "test_helpers/ace_backend_test_helper.h"
+#include "test_helpers/backend_user_edit.h"
+#include "test_helpers/registered_backend.h"
+
+#include <string>
+
+#include "../catch_amalgamated.hpp"
+
+using helix::SlotInfo;
+using helix::SlotStatus;
+using namespace ace_fixtures;
+
+namespace {
+
+constexpr int kToolheadUnit = 2;   // after two ACE units
+constexpr int kFirstDirect = 8;    // their 8 slots come first
+
+json direct_slot(int tool, const char* material, bool loaded) {
+    return {{"tool", tool},         {"inlet", tool + 1},    {"status", "ready"},
+            {"material", material}, {"color", {0, 255, 0}}, {"temp", 200},
+            {"loaded", loaded},     {"fed", true},          {"rfid", false}};
+}
+
+json kx_filament(int loaded_tool) {
+    return {{"slots",
+             {direct_slot(0, "PLA", loaded_tool == 0), direct_slot(1, "PETG", loaded_tool == 1),
+              direct_slot(2, "TPU", loaded_tool == 2)}},
+            {"ace_inlets", json::array()}};
+}
+
+json kx_changer(int loaded_tool) {
+    return {{"tool", loaded_tool},
+            {"tool_count", 11},
+            {"ace_tool_offset", 3},
+            {"inlet_kinds", {"direct", "direct", "direct", "ace"}},
+            {"busy", false}};
+}
+
+struct SharedMode : LVGLTestFixture {
+    MockPrinter printer;
+    helix::test::FakeMoonrakerClient client;
+    helix::test::RegisteredBackend<AmsBackendAceTestHelper> registered{&printer.api, &client};
+    AmsBackendAceTestHelper& ace = *registered;
+
+    SharedMode() {
+        helix::ams::reset_lane_sources();
+    }
+    ~SharedMode() override {
+        helix::ams::reset_lane_sources();
+    }
+
+    void start(bool with_toolchanger = true) {
+        helix::PrinterDiscovery hw;
+        json objects = {"ace", "ace_instance_0", "ace_instance_1", "extruder"};
+        if (with_toolchanger) {
+            objects.push_back("kx_toolchanger");
+            objects.push_back("kx_filament");
+            objects.push_back("kx_endless_spool");
+        }
+        hw.parse_objects(objects);
+        ace.set_discovery(hw);
+        REQUIRE(ace.start().success());
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+
+        json response = make_acepro_objects_query_response(-1);
+        json& status = response["result"]["status"];
+        status["ace"]["ace_instances"] = 2;
+        status["ace_instance_1"] = make_acepro_second_unit_object();
+        for (int unit = 0; unit < 2; ++unit) {
+            for (int i = 0; i < 4; ++i) {
+                status["ace_instance_" + std::to_string(unit)]["slots"][static_cast<size_t>(i)]
+                      ["tool"] = 3 + 4 * unit + i;
+            }
+        }
+        if (with_toolchanger) {
+            status["kx_toolchanger"] = kx_changer(-1);
+            status["kx_filament"] = kx_filament(-1);
+            status["kx_endless_spool"] = {{"enabled", false}, {"match", "exact"}};
+        }
+        REQUIRE_FALSE(client.rpc_calls.empty());
+        auto call = client.rpc_calls.back();
+        REQUIRE(call.method == "printer.objects.query");
+        REQUIRE(call.params["objects"].contains("kx_toolchanger") == with_toolchanger);
+        call.success_cb(response);
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+    }
+
+    void update(const json& status) {
+        ace.test_handle_status_update({{"params", json::array({status, 0.0})}});
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+    }
+
+    void direct_loaded(int tool) {
+        update({{"kx_filament", kx_filament(tool)}, {"kx_toolchanger", {{"tool", tool}}}});
+    }
+
+    std::string sent() {
+        REQUIRE_FALSE(ace.captured_gcodes.empty());
+        return ace.captured_gcodes.back();
+    }
+};
+
+} // namespace
+
+TEST_CASE_METHOD(SharedMode, "Kobra X direct inlets are a unit after the ACE units",
+                 "[ams][ace][kx]") {
+    start();
+    const auto info = ace.get_system_info();
+    REQUIRE(info.units.size() == 3);
+    CHECK(info.total_slots == 11);
+    const auto& toolhead = info.units[kToolheadUnit];
+    CHECK(toolhead.name == "Toolhead");
+    CHECK_FALSE(toolhead.absent);
+    CHECK(toolhead.first_slot_global_index == kFirstDirect);
+    REQUIRE(toolhead.slots.size() == 3);
+    CHECK(toolhead.slots[1].material == "PETG");
+    CHECK(toolhead.slots[1].mapped_tool == 1);
+    CHECK(info.units[0].slots[0].mapped_tool == 3);
+    REQUIRE(info.tool_to_slot_map.size() == 11);
+    CHECK(info.tool_to_slot_map[0] == kFirstDirect);
+    CHECK(info.tool_to_slot_map[3] == 0);
+    CHECK_FALSE(ace.get_dryer_info(kToolheadUnit).supported);
+
+    helix::PrinterDiscovery hw;
+    hw.parse_objects(json::array({"ace", "ace_instance_0", "kx_toolchanger", "kx_filament"}));
+    CHECK(AmsBackendAce::required_status_objects(hw).contains("kx_filament"));
+}
+
+TEST_CASE_METHOD(SharedMode, "Without a tool changer the ACE system has no extra unit",
+                 "[ams][ace][kx]") {
+    start(false);
+    CHECK(ace.get_system_info().units.size() == 2);
+    REQUIRE(ace.load_filament(1).success());
+    CHECK(sent() == "ACE_CHANGE_TOOL TOOL=4");
+}
+
+TEST_CASE_METHOD(SharedMode, "Every Kobra X change goes through the tool changer",
+                 "[ams][ace][kx]") {
+    start();
+    SECTION("direct slot") {
+        REQUIRE(ace.load_filament(kFirstDirect + 2).success());
+        CHECK(sent() == "T2");
+    }
+    SECTION("ACE slot on the second unit") {
+        REQUIRE(ace.load_filament(5).success());
+        CHECK(sent() == "T8");
+    }
+    SECTION("unload") {
+        direct_loaded(1);
+        REQUIRE(ace.unload_filament(kFirstDirect + 1).success());
+        CHECK(sent() == "KX_CHANGE_TOOL TOOL=-1");
+    }
+    SECTION("cancel") {
+        REQUIRE(ace.load_filament(0).success());
+        REQUIRE(ace.cancel().success());
+        CHECK(sent() == "KX_CHANGE_TOOL TOOL=-1");
+    }
+}
+
+TEST_CASE_METHOD(SharedMode, "A loaded direct spool outranks ACEPRO's empty record",
+                 "[ams][ace][kx]") {
+    start();
+    direct_loaded(1);
+    // ACEPRO knows nothing of direct tools and restates "nothing loaded".
+    update({{"ace", {{"current_index", -1}}}});
+    CHECK(ace.get_current_slot() == kFirstDirect + 1);
+    CHECK(ace.get_current_tool() == 1);
+    CHECK(ace.is_filament_loaded());
+    CHECK(ace.get_slot_info(kFirstDirect + 1).status == SlotStatus::LOADED);
+
+    direct_loaded(-1);
+    CHECK_FALSE(ace.is_filament_loaded());
+    CHECK(ace.get_current_slot() == -1);
+    CHECK(ace.get_slot_info(kFirstDirect + 1).status == SlotStatus::AVAILABLE);
+}
+
+TEST_CASE_METHOD(SharedMode, "An acknowledged Kobra X load states no seat", "[ams][ace][kx]") {
+    start();
+    REQUIRE(ace.load_filament(kFirstDirect).success());
+    REQUIRE(ace.pending_ack);
+    ace.pending_ack();
+    helix::ui::UpdateQueue::instance().drain_until_empty();
+    CHECK_FALSE(ace.is_filament_loaded());
+    CHECK(ace.get_current_action() == helix::AmsAction::IDLE);
+}
+
+TEST_CASE_METHOD(SharedMode, "A direct slot edit goes to kx_filament, an ACE one to ACEPRO",
+                 "[ams][ace][kx]") {
+    start();
+    SlotInfo edit;
+    edit.material = "ASA";
+    edit.color_rgb = 0x102030;
+    edit.nozzle_temp_recommended = 250;
+    edit.nozzle_temp_min = 250;
+    edit.nozzle_temp_max = 250;
+    REQUIRE(helix::test::apply_edit(ace, kFirstDirect + 2, edit).success());
+    CHECK(sent() == "KX_SET_SLOT T=2 MATERIAL=\"ASA\" COLOR=16,32,48 TEMP=250");
+
+    REQUIRE(helix::test::apply_edit(ace, 4, edit).success());
+    CHECK(sent().rfind("ACE_SET_SLOT INSTANCE=1 INDEX=0", 0) == 0);
+}
+
+TEST_CASE_METHOD(SharedMode, "One endless spool switch sets ACEPRO's and the toolhead's",
+                 "[ams][ace][kx]") {
+    start();
+    update({{"ace", {{"endless_spool_enabled", false}, {"endless_spool_match_mode", "exact"}}}});
+    REQUIRE(ace.set_endless_spool_enabled(true).success());
+    CHECK(sent() == "ACE_ENABLE_ENDLESS_SPOOL\nKX_SET_ENDLESS_SPOOL ENABLE=1");
+    REQUIRE(ace.execute_device_action("ace_endless_spool_mode", std::string("material")).success());
+    CHECK(sent() == "ACE_SET_ENDLESS_SPOOL_MODE MODE=material\n"
+                    "KX_SET_ENDLESS_SPOOL MATCH=material");
+}
+
+TEST_CASE_METHOD(SharedMode, "A later unit frame leaves the toolhead unit alone",
+                 "[ams][ace][kx]") {
+    start();
+    update({{"ace_instance_1", make_acepro_second_unit_object()}});
+    const auto info = ace.get_system_info();
+    REQUIRE(info.units.size() == 3);
+    CHECK_FALSE(info.units[kToolheadUnit].absent);
+    CHECK(info.units[kToolheadUnit].slots.size() == 3);
+}
+
+TEST_CASE_METHOD(SharedMode, "A busy tool changer reads as an operation under way",
+                 "[ams][ace][kx]") {
+    start();
+    update({{"kx_toolchanger", {{"busy", true}}}});
+    CHECK(ace.get_current_action() == helix::AmsAction::SELECTING);
+    update({{"ace_instance_0", {{"status", "ready"}}}});
+    CHECK(ace.get_current_action() == helix::AmsAction::SELECTING);
+    update({{"kx_toolchanger", {{"busy", false}}}});
+    CHECK(ace.get_current_action() == helix::AmsAction::IDLE);
+}
+
+TEST_CASE_METHOD(SharedMode, "Eject and the toolhead buttons reach the tool changer",
+                 "[ams][ace][kx]") {
+    start();
+    CHECK(ace.supports_lane_eject());
+    CHECK(ace.eject_unavailable_reason(kFirstDirect).empty());
+    CHECK_FALSE(ace.eject_unavailable_reason(0).empty());
+    CHECK_FALSE(ace.clear_spool_refusal(kFirstDirect).empty());
+
+    REQUIRE(ace.eject_lane(kFirstDirect + 1).success());
+    CHECK(sent() == "KX_UNLOAD_TOOL TOOL=1");
+    CHECK_FALSE(ace.eject_lane(0).success());
+
+    REQUIRE(ace.execute_device_action("kx_unload_all").success());
+    CHECK(sent() == "KX_UNLOAD_ALL");
+    REQUIRE(ace.execute_device_action("kx_check_spools").success());
+    CHECK(sent() == "KX_CHECK_SPOOLS");
+}

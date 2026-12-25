@@ -131,9 +131,14 @@ class AmsBackendAce : public AmsSubscriptionBackend,
         t.select_slot_moves_toolhead = true;
         return t;
     }();
-    [[nodiscard]] BackendTraits traits() const override {
-        return kTraits;
-    }
+    /// kTraits, plus what [kx_toolchanger] adds on a Kobra X.
+    [[nodiscard]] BackendTraits traits() const override;
+
+    // Kobra X shared mode: the direct inlets' unit (ams_backend_ace_kx.cpp).
+    [[nodiscard]] bool supports_lane_eject() const override;
+    [[nodiscard]] std::string eject_unavailable_reason(int slot_index) const override;
+    AmsError eject_lane(int slot_index) override;
+    [[nodiscard]] std::string clear_spool_refusal(int slot_index) const override;
 
     // Filament Operations
 
@@ -258,6 +263,10 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     // AmsSubscriptionBackend hooks
 
     void handle_status(const nlohmann::json& status) override;
+    void persist_slot_weight(int slot_index, float remaining_weight_g,
+                             float total_weight_g) override;
+    void persist_external_identity_impl(int slot_index,
+                                        const helix::ams::Observation& spoolman) override;
     const char* backend_log_tag() const override {
         return "[ACE]";
     }
@@ -614,6 +623,39 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     [[nodiscard]] helix::printer::DeviceAction feed_assist_action_locked() const;
 
     std::vector<std::string> discovered_instances_;
+
+    // Kobra X ([kx_toolchanger] beside ACEPRO). Defined in ams_backend_ace_kx.cpp.
+
+    /// The command loading driver tool @p tool, or unloading for -1.
+    [[nodiscard]] std::string change_tool_gcode(int tool) const;
+    /// Whether @p slot_index is a direct inlet's. The unlocked form takes mutex_.
+    [[nodiscard]] bool kx_toolhead_slot_locked(int slot_index) const;
+    [[nodiscard]] bool kx_toolhead_slot(int slot_index) const;
+    /// Drop the toolhead unit and what the last session stated. Caller holds mutex_.
+    void kx_forget_session_locked();
+    /// Apply one frame's kx_* objects. Takes mutex_. @return true when it had any.
+    bool kx_take_status(const nlohmann::json& status);
+    void kx_rebuild_unit_locked();
+    /// Lay the toolhead's word on the seat and action over ACEPRO's. Caller
+    /// holds mutex_, with the seated stamp cleared.
+    void kx_apply_overlay_locked();
+    /// Take back the SELECTING the overlay raised. Caller holds mutex_.
+    void kx_clear_busy_locked();
+    AmsError kx_apply_user_edit(int slot_index, const SlotInfo& info);
+    /// @p ace_gcode, plus KX_SET_ENDLESS_SPOOL @p kx_argument when the
+    /// toolhead has its own endless spool. Takes mutex_.
+    [[nodiscard]] std::string with_kx_endless(const std::string& ace_gcode,
+                                              const std::string& kx_argument) const;
+
+    /// Set by set_discovery(), before start().
+    bool kx_present_ = false;
+    nlohmann::json kx_snapshot_ = nlohmann::json::object();
+    /// The toolhead unit's index, -1 while there is none. Under mutex_.
+    int kx_unit_ = -1;
+    bool kx_direct_seated_ = false;
+    bool kx_busy_shown_ = false;
+    /// The manager's last current_index.
+    int driver_current_index_ = -1;
 
     // The private store keeps the Spoolman link and weight, which the driver
     // holds nowhere.

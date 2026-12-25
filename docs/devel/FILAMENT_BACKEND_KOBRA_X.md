@@ -3,7 +3,8 @@
 `AmsBackendKx` (`src/printer/ams_backend_kx.cpp`) serves an Anycubic Kobra X under the
 Kobra Klipper fork **without an ACE unit**: four inlets on a turret, direct-fed spools.
 With ACE objects present discovery gives the printer to the ACE backend instead, which
-does not yet show the direct-fed inlets.
+shows the direct-fed inlets itself (see Beside ACE units). `src/printer/kx_toolhead.cpp`
+reads the `kx_*` objects for both.
 
 ## Detection
 
@@ -35,7 +36,27 @@ fallbacks (`PrinterDiscovery::register_detected_ams_systems()`).
 `[kx_filament]` owns the slot records and publishes `lane_data`, so the backend keeps no
 record of its own: brand and Spoolman links are not edited here.
 
+## Beside ACE units
+
+`AmsBackendAce` with a `kx_toolchanger` (`src/printer/ams_backend_ace_kx.cpp`). Every
+change goes through the tool changer, which turns the turret: load `T<n>`, unload and
+cancel `KX_CHANGE_TOOL TOOL=-1`.
+
+In shared mode (`inlet_kinds` holds both `direct` and `ace`) the direct inlets are one
+more unit, "Toolhead", after the ACE units. Its index is the ACE unit count,
+`(tool_count - ace_tool_offset) / 4`, so its slot numbers do not depend on which unit
+reports first.
+
+- A loaded direct spool (`kx_filament.slots[].loaded`) outranks ACEPRO's `current_index`.
+- A busy tool changer reads as an operation under way.
+- A direct slot is edited with `KX_SET_SLOT` and keeps no HelixScreen record.
+- The endless spool switch and match mode set ACEPRO's and the toolhead's together.
+- Eject, Unload All and Check Spools are offered; eject only for direct slots.
+
+Combo mode (one ACE, a tube per inlet) adds no unit. It gets the tool changer commands.
+
 ## Not covered
 
 Unload All and Check Spools run without a confirmation. The spool check report and the
-RFID assign page are not shown; `[kx_rfid]`'s own Klipper prompt is. Not run on hardware.
+RFID assign page are not shown; `[kx_rfid]`'s own Klipper prompt is. The toolhead unit is
+drawn with ACE unit art. Combo mode draws one shared path. Not run on hardware.

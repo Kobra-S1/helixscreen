@@ -1,0 +1,258 @@
+// Copyright (C) 2026 356C LLC
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// AmsBackendAce on the Anycubic Kobra X: [kx_toolchanger] owns every change,
+// and in shared mode its direct-fed inlets are one more unit after the ACE
+// units, their records kept by [kx_filament].
+
+#if HELIX_HAS_ACE
+
+#include "ams_backend_ace.h"
+#include "ams_status_json.h"
+#include "kx_toolhead.h"
+
+#include <spdlog/fmt/fmt.h>
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+
+namespace helix {
+namespace {
+
+using json = nlohmann::json;
+
+/// Units the ACE driver has in shared mode: every ACE tool reaches the printer
+/// through one inlet. 0 for any other layout, which has no toolhead unit.
+int shared_mode_ace_units(const json& changer) {
+    const auto kinds = changer.value("inlet_kinds", json::array());
+    const bool direct = std::find(kinds.begin(), kinds.end(), "direct") != kinds.end();
+    const bool ace = std::find(kinds.begin(), kinds.end(), "ace") != kinds.end();
+    if (!direct || !ace) {
+        return 0;
+    }
+    const int tools = ams::read_field<int>(changer, "tool_count").value_or(0) -
+                      ams::read_field<int>(changer, "ace_tool_offset").value_or(0);
+    const int units = tools / helix::ace::kSlotsPerUnit;
+    return units > 0 && units <= helix::ace::kMaxUnits ? units : 0;
+}
+
+} // namespace
+
+bool AmsBackendAce::kx_toolhead_slot_locked(int slot_index) const {
+    if (kx_unit_ < 0 || static_cast<size_t>(kx_unit_) >= system_info_.units.size()) {
+        return false;
+    }
+    const AmsUnit& unit = system_info_.units[static_cast<size_t>(kx_unit_)];
+    return slot_index >= unit.first_slot_global_index &&
+           slot_index < unit.first_slot_global_index + static_cast<int>(unit.slots.size());
+}
+
+bool AmsBackendAce::kx_toolhead_slot(int slot_index) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return kx_toolhead_slot_locked(slot_index);
+}
+
+std::string AmsBackendAce::change_tool_gcode(int tool) const {
+    if (!kx_present_) {
+        return "ACE_CHANGE_TOOL TOOL=" + std::to_string(tool);
+    }
+    // T<n> turns the turret and unloads whatever is loaded, direct or ACE.
+    return tool < 0 ? "KX_CHANGE_TOOL TOOL=-1" : fmt::format("T{}", tool);
+}
+
+void AmsBackendAce::kx_forget_session_locked() {
+    if (kx_unit_ >= 0 && static_cast<size_t>(kx_unit_) < system_info_.units.size()) {
+        clear_seated_slot_stamp_locked();
+        system_info_.units.erase(system_info_.units.begin() + kx_unit_);
+        (void)index_units_locked();
+        publish_tool_map_locked();
+    }
+    kx_unit_ = -1;
+    kx_snapshot_ = json::object();
+    kx_direct_seated_ = false;
+    kx_busy_shown_ = false;
+    driver_current_index_ = -1;
+}
+
+bool AmsBackendAce::kx_take_status(const json& status) {
+    if (!kx_present_) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!kx::merge_status(kx_snapshot_, status)) {
+        return false;
+    }
+    clear_seated_slot_stamp_locked();
+    kx_clear_busy_locked();
+    kx_rebuild_unit_locked();
+    kx_apply_overlay_locked();
+    apply_seated_slot_stamp_locked();
+    return true;
+}
+
+void AmsBackendAce::kx_rebuild_unit_locked() {
+    const json changer = kx_snapshot_.value(kx::kChanger, json::object());
+    const json filament = kx_snapshot_.value(kx::kFilament, json::object());
+    const json slots = filament.value("slots", json::array());
+    const int ace_units = shared_mode_ace_units(changer);
+    // The count of ACE units comes from the changer, so the toolhead slots keep
+    // their numbers however late a unit reports.
+    if (ace_units == 0 || slots.empty()) {
+        return;
+    }
+    AmsUnit& unit = unit_locked(ace_units);
+    kx_unit_ = ace_units;
+    unit.name = "Toolhead";
+    unit.connected = true;
+    unit.topology = PathTopology::HUB;
+    unit.has_hub_sensor = false;
+    unit.has_toolhead_sensor = false;
+    unit.slots.resize(slots.size());
+    (void)index_units_locked();
+    for (size_t i = 0; i < slots.size(); ++i) {
+        const int index = unit.first_slot_global_index + static_cast<int>(i);
+        SlotInfo slot = kx::read_slot(slots[i], lane_id(index));
+        slot.slot_index = static_cast<int>(i);
+        slot.global_index = index;
+        slot.extruder_name = "extruder";
+        apply_resolved_lane(slot, index);
+        unit.slots[i] = std::move(slot);
+    }
+    publish_tool_map_locked();
+}
+
+void AmsBackendAce::kx_clear_busy_locked() {
+    if (kx_busy_shown_ && system_info_.action == AmsAction::SELECTING) {
+        system_info_.action = AmsAction::IDLE;
+    }
+    kx_busy_shown_ = false;
+}
+
+void AmsBackendAce::kx_apply_overlay_locked() {
+    if (!kx_present_) {
+        return;
+    }
+    const json changer = kx_snapshot_.value(kx::kChanger, json::object());
+
+    // A direct spool at its switch is the loaded one. ACEPRO's record knows
+    // nothing of direct tools, so it is asked again once the spool is gone.
+    const SlotInfo* direct = nullptr;
+    if (kx_unit_ >= 0 && static_cast<size_t>(kx_unit_) < system_info_.units.size()) {
+        for (const auto& slot : system_info_.units[static_cast<size_t>(kx_unit_)].slots) {
+            if (slot.status == SlotStatus::LOADED) {
+                direct = &slot;
+            }
+        }
+    }
+    if (direct) {
+        kx_direct_seated_ = true;
+        seat_loaded_ = true;
+        system_info_.current_slot = direct->global_index;
+        system_info_.current_tool = direct->mapped_tool;
+    } else if (kx_direct_seated_) {
+        kx_direct_seated_ = false;
+        seat_from_tool_locked(driver_current_index_);
+    }
+
+    // busy does not say which way the filament moves.
+    const bool busy = ams::read_field<bool>(changer, "busy").value_or(false);
+    if (busy && system_info_.action == AmsAction::IDLE) {
+        system_info_.action = AmsAction::SELECTING;
+        kx_busy_shown_ = true;
+    }
+    system_info_.operation_detail = kx::spool_check_detail(changer);
+}
+
+AmsError AmsBackendAce::kx_apply_user_edit(int slot_index, const SlotInfo& info) {
+    int tool = -1;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const SlotInfo* slot = system_info_.get_slot_global(slot_index);
+        tool = slot ? slot->mapped_tool : -1;
+    }
+    std::string gcode;
+    if (AmsError valid = kx::set_slot_command(tool, slot_index, info, gcode); !valid.success()) {
+        return valid;
+    }
+    return execute_gcode(gcode);
+}
+
+std::string AmsBackendAce::with_kx_endless(const std::string& ace_gcode,
+                                           const std::string& kx_argument) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!kx_snapshot_.contains(kx::kEndless)) {
+        return ace_gcode;
+    }
+    return ace_gcode + "\nKX_SET_ENDLESS_SPOOL " + kx_argument;
+}
+
+// Single-spool eject: [kx_toolchanger] does it for direct inlets only
+
+bool AmsBackendAce::supports_lane_eject() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return kx_unit_ >= 0;
+}
+
+std::string AmsBackendAce::eject_unavailable_reason(int slot_index) const {
+    if (!supports_lane_eject() || kx_toolhead_slot(slot_index)) {
+        return {};
+    }
+    return lv_tr("Unload retracts ACE filament to its slot");
+}
+
+AmsError AmsBackendAce::eject_lane(int slot_index) {
+    int tool = -1;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (AmsError precondition = check_preconditions(); !precondition) {
+            return precondition;
+        }
+        if (!kx_toolhead_slot_locked(slot_index)) {
+            return AmsErrorHelper::not_supported("Eject of an ACE slot");
+        }
+        tool = tool_for_slot_locked(slot_index);
+    }
+    return execute_gcode(fmt::format("KX_UNLOAD_TOOL TOOL={}", tool));
+}
+
+std::string AmsBackendAce::clear_spool_refusal(int slot_index) const {
+    if (kx_toolhead_slot(slot_index)) {
+        return lv_tr("This filament system keeps its own spool records");
+    }
+    return AmsSubscriptionBackend::clear_spool_refusal(slot_index);
+}
+
+void AmsBackendAce::persist_slot_weight(int slot_index, float remaining_weight_g,
+                                        float total_weight_g) {
+    if (kx_toolhead_slot(slot_index)) {
+        spdlog::debug("[ACE] weight of toolhead slot {} not written", slot_index);
+        return;
+    }
+    AmsSubscriptionBackend::persist_slot_weight(slot_index, remaining_weight_g, total_weight_g);
+}
+
+void AmsBackendAce::persist_external_identity_impl(int slot_index,
+                                                   const ams::Observation& spoolman) {
+    if (kx_toolhead_slot(slot_index)) {
+        spdlog::debug("[ACE] Spoolman identity of toolhead slot {} not written", slot_index);
+        return;
+    }
+    AmsSubscriptionBackend::persist_external_identity_impl(slot_index, spoolman);
+}
+
+BackendTraits AmsBackendAce::traits() const {
+    BackendTraits t = kTraits;
+    if (kx_present_) {
+        // T<n> unloads the loaded tool, heats and homes by itself.
+        t.load_swaps_seated_lane = true;
+        t.filament_ops_self_home = true;
+        t.supports_auto_heat_on_load = true;
+        t.supports_auto_heat_on_unload = true;
+        t.supports_force_eject = true;
+    }
+    return t;
+}
+
+} // namespace helix
+
+#endif // HELIX_HAS_ACE

@@ -216,6 +216,11 @@ class PrinterDiscovery {
         return has_mmu_;
     }
 
+    /// The Anycubic Kobra X turret under the Kobra Klipper fork.
+    [[nodiscard]] bool has_kx_toolchanger() const {
+        return has_kx_toolchanger_;
+    }
+
     [[nodiscard]] bool has_snapmaker() const {
         return has_snapmaker_;
     }

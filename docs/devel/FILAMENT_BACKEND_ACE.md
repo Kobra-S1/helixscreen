@@ -159,6 +159,8 @@ A unit created after the manager's last sensor frame takes the sensor readings a
 in hand. Every ACEPRO lane names the `extruder` and the hub `ace`: all units feed one
 toolhead through the one hub `rdm_sensor` watches.
 
+- **Kobra X**: with a `kx_toolchanger`, changes go through it and the direct-fed inlets
+  add one unit after the ACE units. See `FILAMENT_BACKEND_KOBRA_X.md`.
 - **Names** (`#apply_unit_identities_locked`): a unit shows the short product name for
   its `protocol`, `ACE Pro` (`ace1_json`) or `ACE Pro 2` (`ace2_proto`; anything else
   reads `ACE Pro`), numbered `#2`, `#3` when a name repeats. Product names, so not

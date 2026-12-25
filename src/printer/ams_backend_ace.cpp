@@ -12,6 +12,7 @@
  */
 
 #include "ams_backend_ace.h"
+#include "kx_toolhead.h"
 
 #include "ams_bypass_policy.h"
 #include "ams_device_action_value.h"
@@ -158,6 +159,11 @@ nlohmann::json AmsBackendAce::required_status_objects(const helix::PrinterDiscov
             objects[name] = nullptr;
         }
     }
+    if (hw.has_kx_toolchanger()) {
+        for (const char* name : kx::kObjects) {
+            objects[name] = nullptr;
+        }
+    }
     return objects;
 }
 
@@ -203,6 +209,12 @@ void AmsBackendAce::on_started() {
             system_info_.action = AmsAction::IDLE;
         }
         own_op_ = AmsAction::IDLE;
+
+        kx_forget_session_locked();
+        // The Kobra fork's ACEPRO publishes an object per unit.
+        if (kx_present_) {
+            raise_surface_locked(Surface::AceProObjects);
+        }
     }
 
     bool driver_writes_lane_data = false;
@@ -250,6 +262,12 @@ void AmsBackendAce::on_started() {
     }
     for (const auto& name : instance_names) {
         objects_to_query[name] = nullptr;
+    }
+
+    if (kx_present_) {
+        for (const char* name : kx::kObjects) {
+            objects_to_query[name] = nullptr;
+        }
     }
 
     json params = {{"objects", objects_to_query}};
@@ -303,6 +321,8 @@ void AmsBackendAce::on_started() {
                     }
                     // The answer names every unit there is.
                     keep_units(unit_count);
+                    // After the units are counted: the toolhead's goes past them.
+                    kx_take_status(*status);
                     info_fetched_.store(true);
                     emit_event(EVENT_STATE_CHANGED);
 
@@ -349,6 +369,10 @@ void AmsBackendAce::handle_status(const json& status_obj) {
         // notices the plugin starting or stopping its push.
         refresh_vendor_push();
         return;
+    }
+
+    if (kx_take_status(status_obj)) {
+        emit_event(EVENT_STATE_CHANGED);
     }
 
     const json* status = &status_obj;
@@ -437,8 +461,9 @@ bool AmsBackendAce::path_empty_under_seat_locked() const {
     // Caller holds mutex_. A driver that paused on a failed feed keeps the
     // tool it was feeding as current, with nothing on the path to show for it
     // (prestonbrown/helixscreen#1678).
-    return seat_loaded_ && !driver_action_ && path_sensors_seen_ && !rdm_sensor_ &&
-           !toolhead_sensor_;
+    // A direct spool passes no RDM.
+    return seat_loaded_ && !kx_direct_seated_ && !driver_action_ && path_sensors_seen_ &&
+           !rdm_sensor_ && !toolhead_sensor_;
 }
 
 PathSegment AmsBackendAce::get_filament_segment() const {
@@ -540,7 +565,7 @@ AmsError AmsBackendAce::do_load_filament(int slot_index) {
                                        system_info_.current_slot != slot_index;
         system_info_.action = swaps_seated_tool ? AmsAction::UNLOADING : AmsAction::LOADING;
         own_op_ = AmsAction::LOADING;
-        gcode = "ACE_CHANGE_TOOL TOOL=" + std::to_string(tool);
+        gcode = change_tool_gcode(tool);
     }
     spdlog::info("[ACE] Loading filament from slot {}", slot_index);
     emit_event(EVENT_STATE_CHANGED);
@@ -564,7 +589,8 @@ AmsError AmsBackendAce::do_load_filament(int slot_index) {
                 // Where firmware states the seat itself, the ack is only
                 // "the command was accepted" and the seat waits for the
                 // driver to confirm it moved.
-                if (!manager_states_seat_) {
+                // A Kobra X change that failed mid-print also answers success.
+                if (!manager_states_seat_ && !kx_present_) {
                     seat_from_local_index_locked(slot_index);
 
                     // Same derivation the parse paths use, so the next
@@ -600,7 +626,7 @@ AmsError AmsBackendAce::do_unload_filament(int /*slot_index*/) {
     }
     emit_event(EVENT_STATE_CHANGED);
 
-    std::string gcode = "ACE_CHANGE_TOOL TOOL=-1";
+    const std::string gcode = change_tool_gcode(-1);
     auto token = op_lifetime_.token();
 
     return execute_gcode(
@@ -620,7 +646,7 @@ AmsError AmsBackendAce::do_unload_filament(int /*slot_index*/) {
                 // Symmetric with the load path: a driver that states the
                 // seat also clears it, and an unload it declined would
                 // otherwise read as an empty toolhead.
-                if (!manager_states_seat_) {
+                if (!manager_states_seat_ && !kx_present_) {
                     seat_from_local_index_locked(-1);
 
                     // Releases the stamp back to the status the parse
@@ -721,7 +747,7 @@ AmsError AmsBackendAce::do_cancel() {
     }
     emit_event(EVENT_STATE_CHANGED);
 
-    return execute_gcode("ACE_CHANGE_TOOL TOOL=-1");
+    return execute_gcode(change_tool_gcode(-1));
 }
 
 // Configuration
@@ -900,6 +926,9 @@ void AmsBackendAce::apply_edit_to_slot(int slot_index, const SlotInfo& info) {
 }
 
 AmsError AmsBackendAce::apply_user_edit(int slot_index, const SlotInfo& info) {
+    if (kx_toolhead_slot(slot_index)) {
+        return kx_apply_user_edit(slot_index, info);
+    }
     bool hub_stores_edits = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -1002,6 +1031,7 @@ void AmsBackendAce::set_discovery(const helix::PrinterDiscovery& discovery) {
     set_bypass_macros(resolve_with_stored_bypass_choices(detected));
     std::lock_guard<std::mutex> lock(mutex_);
     native_hub_ = false;
+    kx_present_ = false;
     discovered_instances_.clear();
     for (const auto& name : discovery.ace_object_names()) {
         if (name == "filament_hub") {
@@ -1011,6 +1041,7 @@ void AmsBackendAce::set_discovery(const helix::PrinterDiscovery& discovery) {
             discovered_instances_.push_back(name);
         }
     }
+    kx_present_ = discovery.has_kx_toolchanger() && !discovered_instances_.empty();
 }
 
 void AmsBackendAce::set_bypass_macros(helix::BypassMacros macros) {
@@ -1096,7 +1127,7 @@ int AmsBackendAce::ace_instance_for_unit_locked(int unit) const {
 
 bool AmsBackendAce::unit_addressable_locked(int unit) const {
     // Caller holds mutex_. A gap in the instance chain answers to no INSTANCE=.
-    return unit >= 0 && static_cast<size_t>(unit) < system_info_.units.size() &&
+    return unit >= 0 && unit != kx_unit_ && static_cast<size_t>(unit) < system_info_.units.size() &&
            !system_info_.units[static_cast<size_t>(unit)].absent;
 }
 
@@ -1125,6 +1156,9 @@ DryerInfo& AmsBackendAce::dryer_locked(int unit) {
 
 DryerInfo AmsBackendAce::get_dryer_info(int unit) const {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (unit >= 0 && unit == kx_unit_) {
+        return DryerInfo{}; // the toolhead dries nothing
+    }
     if (unit >= 0 && static_cast<size_t>(unit) < unit_states_.size()) {
         return unit_states_[static_cast<size_t>(unit)].dryer;
     }
@@ -1282,6 +1316,9 @@ void AmsBackendAce::apply_unit_identities_locked() {
     bool cleared_tool = false;
     for (size_t i = 0; i < system_info_.units.size(); ++i) {
         AmsUnit& unit = system_info_.units[i];
+        if (static_cast<int>(i) == kx_unit_) {
+            continue; // no ACE instance stands behind it
+        }
         static const UnitState kUnreported;
         const UnitState& identity = i < unit_states_.size() ? unit_states_[i] : kUnreported;
         if (!identity.model.empty()) {
@@ -1456,7 +1493,9 @@ void AmsBackendAce::apply_path_sensors_locked(const helix::ace::PathSensors& sen
     }
     path_sensors_seen_ = true;
     for (auto& unit : system_info_.units) {
-        stamp_path_sensors_locked(unit);
+        if (unit.unit_index != kx_unit_) {
+            stamp_path_sensors_locked(unit);
+        }
     }
 }
 
@@ -1534,6 +1573,13 @@ void AmsBackendAce::parse_ace_object(const json& data, int unit) {
 void AmsBackendAce::apply_ace_object_locked(const helix::ace::ObjectDelta& d, int unit) {
     const bool from_instance = unit != kNotAnInstance;
     const int unit_index = std::max(unit, 0);
+
+    // The changer counted the units; one past them would overwrite the toolhead's.
+    if (from_instance && kx_unit_ >= 0 && unit_index >= kx_unit_) {
+        spdlog::warn("[ACE] Ignoring unit {}: kx_toolchanger counts {}", unit_index, kx_unit_);
+        return;
+    }
+    kx_clear_busy_locked();
 
     // Drop the previous frame's derived seat before the slot loop rewrites
     // statuses, so check_hardware_event_clear and prev_slot_status_ compare
@@ -1645,6 +1691,7 @@ void AmsBackendAce::apply_ace_object_locked(const helix::ace::ObjectDelta& d, in
     // explicit signal; last one wins (#1069).
     if (d.current_index) {
         manager_states_seat_ = true;
+        driver_current_index_ = *d.current_index;
         seat_from_tool_locked(*d.current_index);
     } else if (shows_each_instance_as_unit() && manager_states_seat_ && seat_loaded_ &&
                system_info_.current_tool >= 0) {
@@ -1686,6 +1733,7 @@ void AmsBackendAce::apply_ace_object_locked(const helix::ace::ObjectDelta& d, in
     // current_filament, and the ACEPRO manager's current_index) have had
     // their say and arbitrated to one slot; publish that as the slot's own
     // status.
+    kx_apply_overlay_locked();
     apply_seated_slot_stamp_locked();
 }
 
@@ -2416,6 +2464,14 @@ std::vector<helix::printer::DeviceAction> AmsBackendAce::get_device_actions() co
             .with_machine_motion(),
     };
     std::lock_guard<std::mutex> lock(mutex_);
+    if (kx_present_) {
+        actions.push_back(DA::button("kx_unload_all", "Unload All", "filament_control", "",
+                                     "Clears every inlet: spools park, loose pieces are ejected")
+                              .with_machine_motion());
+        actions.push_back(DA::button("kx_check_spools", "Check Spools", "filament_control", "",
+                                     "Feeds every spool to its switch and back")
+                              .with_machine_motion());
+    }
     actions.push_back(feed_assist_action_locked());
     if (endless_spool_seen_) {
         actions.push_back(DA::dropdown("ace_endless_spool_mode", "Match Mode", "endless_spool",
@@ -2455,7 +2511,10 @@ helix::printer::DeviceAction AmsBackendAce::feed_assist_action_locked() const {
         DA::toggle("ace_feed_assist_toggle", "Feed Assist", "maintenance", std::move(value), "",
                    "The ACE pushes the loaded filament along with the extruder. The driver turns "
                    "Feed Assist on after a load");
-    if (slot < 0) {
+    if (kx_toolhead_slot_locked(slot)) {
+        action.enabled = false;
+        action.disable_reason = TR_NOOP("The loaded spool feeds without an ACE");
+    } else if (slot < 0) {
         action.enabled = false;
         // A seated tool whose unit has not reported its slots is loaded, just
         // not yet placed, which the execute path refuses the same way.
@@ -2547,6 +2606,13 @@ AmsError AmsBackendAce::do_execute_device_action(const std::string& action_id,
             slot_command(enable ? "ACE_ENABLE_FEED_ASSIST" : "ACE_DISABLE_FEED_ASSIST", slot));
     }
 
+    if (action_id == "kx_unload_all") {
+        return execute_gcode("KX_UNLOAD_ALL");
+    }
+    if (action_id == "kx_check_spools") {
+        return execute_gcode("KX_CHECK_SPOOLS");
+    }
+
     if (action_id == "ace_bypass_on_macro" || action_id == "ace_bypass_off_macro") {
         const auto [chosen, err] = printer::device_action_macro_choice(value);
         if (!err) {
@@ -2576,7 +2642,8 @@ AmsError AmsBackendAce::do_execute_device_action(const std::string& action_id,
         if (mode != "exact" && mode != "material" && mode != "next") {
             return AmsErrorHelper::invalid_parameter("Unknown endless spool match mode");
         }
-        return execute_gcode("ACE_SET_ENDLESS_SPOOL_MODE MODE=" + mode);
+        return execute_gcode(
+            with_kx_endless("ACE_SET_ENDLESS_SPOOL_MODE MODE=" + mode, "MATCH=" + mode));
     }
 
     return AmsErrorHelper::not_supported("Unknown ACE action: " + action_id);
@@ -2604,8 +2671,9 @@ helix::printer::EndlessSpoolCapabilities AmsBackendAce::get_endless_spool_capabi
 }
 
 AmsError AmsBackendAce::apply_endless_spool_enabled(bool enabled) {
-    return send_endless_spool_switch(enabled ? "ACE_ENABLE_ENDLESS_SPOOL"
-                                             : "ACE_DISABLE_ENDLESS_SPOOL");
+    return send_endless_spool_switch(
+        with_kx_endless(enabled ? "ACE_ENABLE_ENDLESS_SPOOL" : "ACE_DISABLE_ENDLESS_SPOOL",
+                        fmt::format("ENABLE={}", enabled ? 1 : 0)));
 }
 
 helix::printer::EndlessSpoolConfig AmsBackendAce::get_endless_spool_config() const {
@@ -2764,6 +2832,9 @@ void AmsBackendAce::judge_insert_locked(SlotInfo& slot, int slot_index,
 }
 
 void AmsBackendAce::clear_slot_override(int slot_index) {
+    if (kx_toolhead_slot(slot_index)) {
+        return; // [kx_filament] keeps the record
+    }
     if (defer_clear_to_firmware_write(slot_index)) {
         return;
     }
