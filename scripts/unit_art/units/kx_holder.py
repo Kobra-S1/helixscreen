@@ -14,13 +14,13 @@ from ..kit import UnitDef
 SPOOL_R = 0.25
 # Each post carries a spool PAIR_HALF to either side; the posts stand further apart than a pair's spools, so the
 # gap between the two pairs shows.
-PAIR_HALF, POSTS = 0.11, (0.22, 0.8)
+PAIR_HALF, POSTS = 0.195, (0.3, 1.02)
 LANE_COUNTS = (3, 4)
 BEAM_H, BEAM_D = 0.07, 0.16
 SPOOL_Y = BEAM_D / 2 + 0.06
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
 # The bar the spools turn on reaches past the outer flange of each, ending in a cap.
-AXLE_R, AXLE_HALF = 0.036, PAIR_HALF + 0.092
+AXLE_R, AXLE_HALF = 0.036, PAIR_HALF + 0.095
 POST_HALF, STEM_R, POST_D = 0.045, 0.019, 0.05
 # The guide bar reaches over both spools of its post.
 GUIDE_HALF, GUIDE_H = 0.15, 0.036
@@ -40,6 +40,18 @@ def _rod(sc, x, y, z0, z1, r, color):
     sc.prism(foot, z0, z1, color, amb=0.72, dif=0.5, spec=0.25, power=16)
 
 
+def _bar(sc, x0, x1, capped=True):
+    kit.roller(sc, x0, x1, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, right_flange=capped, solid=True)
+
+
+def _post(sc, x, detail):
+    y0 = SPOOL_Y + 0.02
+    _box(sc, x - POST_HALF, x + POST_HALF, y0, y0 + POST_D, BEAM_H, SPOOL_Z + 0.05, PLASTIC)
+    if detail:
+        # The slot through each post.
+        sc.poly(kit.rrect_front(x - 0.012, x + 0.012, BEAM_H + 0.035, BEAM_H + 0.13, 0.012, y0 - 0.001), SHADOW)
+
+
 def _centers(lanes):
     return [x + side * PAIR_HALF for x in POSTS for side in (-1, 1)][:lanes]
 
@@ -53,10 +65,8 @@ def draw_art(sc, colors, tier):
     # Posts, bars and guides stand behind the spools, which overlap them.
     for x in POSTS:
         y0, y1 = SPOOL_Y + 0.02, SPOOL_Y + 0.02 + POST_D
-        _box(sc, x - POST_HALF, x + POST_HALF, y0, y1, BEAM_H, SPOOL_Z + 0.05, PLASTIC)
-        if detail:
-            # The slot through each post.
-            sc.poly(kit.rrect_front(x - 0.012, x + 0.012, BEAM_H + 0.035, BEAM_H + 0.13, 0.012, y0 - 0.001), SHADOW)
+        kit.roller(sc, x - AXLE_HALF, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, solid=True)
+        _post(sc, x, detail)
         ym = (y0 + y1) / 2
         _rod(sc, x, ym, SPOOL_Z + 0.05, GUIDE_Z, STEM_R, PLASTIC)
         _box(sc, x - GUIDE_HALF, x + GUIDE_HALF, y0, y1, GUIDE_Z, GUIDE_Z + GUIDE_H, PLASTIC)
@@ -67,17 +77,23 @@ def draw_art(sc, colors, tier):
             kit.roller(sc, *sorted((end, end + side * 0.022)), ym, z, 0.014, FITTING, FITTING, left_flange=False, right_flange=False, solid=True)
             if detail:
                 sc.line([(end + side * 0.02, ym, z), (end + side * 0.05, ym, z + 0.012)], TUBE, 0.014)
-        kit.roller(sc, x - AXLE_HALF, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, solid=True)
     for lane, (xc, col) in enumerate(zip(_centers(len(colors)), colors)):
         spool.draw_spool(sc, (xc, SPOOL_Y, SPOOL_Z), SPOOL_R, col, c, lane, detail=detail)
-    # Each bar comes out of the hub of the last spool on it and runs to its cap. With three spools the second
-    # post's near half is bare, so that bar shows from the hub onwards.
+    # In front of the spools, each bar leaves the hub of the last spool on it. Past a second spool that is its near
+    # end. With three spools the second post's near side is bare: the post stands before that spool, so it is drawn
+    # again over the spool and the bar, and the bare end comes out of its near face.
     sc.layer = "front"
     half_width = c["spool_width"] * SPOOL_R / c["flange_radius"] / 2
     centers = _centers(len(colors))
     for x in POSTS:
-        face = max(xc for xc in centers if abs(xc - x) <= PAIR_HALF + 1e-6) + half_width
-        kit.roller(sc, face, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, solid=True)
+        on_post = [xc for xc in centers if abs(xc - x) <= PAIR_HALF + 1e-6]
+        face = max(on_post) + half_width
+        if len(on_post) == 2:
+            _bar(sc, face, x + AXLE_HALF)
+        else:
+            _bar(sc, face, x, capped=False)
+            _post(sc, x, detail)
+            _bar(sc, x + POST_HALF, x + AXLE_HALF)
 
 
 _BODY_RGB, _SHADOW_RGB = int(PLASTIC[1:], 16), int(SHADOW[1:], 16)
