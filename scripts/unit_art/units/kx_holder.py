@@ -11,13 +11,16 @@ from .. import feeder, kit, spool
 from ..kit import UnitDef
 
 SPOOL_R = 0.25
-PITCH = 0.238
-CAP = (1.0 - 3 * PITCH) / 2
+# Each post carries a spool PAIR_HALF to either side; the posts stand further apart than a pair's spools, so the
+# gap between the two pairs shows.
+PAIR_HALF, POSTS = 0.125, (0.235, 0.815)
 LANE_COUNTS = (3, 4)
 BEAM_H, BEAM_D = 0.07, 0.16
 SPOOL_Y = BEAM_D / 2 + 0.06
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
-POST_HALF, POST_D = 0.024, 0.05
+# The bar the spools turn on reaches past the outer flange of each, ending in a cap.
+AXLE_R, AXLE_HALF = 0.036, PAIR_HALF + 0.105
+POST_HALF, STEM_HALF, POST_D = 0.045, 0.016, 0.05
 GUIDE_Z = SPOOL_Z + SPOOL_R + 0.09
 WHITE, SHADOW, METAL = "#e6e7e5", "#9b9d9c", "#c6c9cc"
 _REPO = Path(__file__).resolve().parents[3]
@@ -30,31 +33,34 @@ def _box(sc, x0, x1, y0, y1, z0, z1, color):
 
 
 def _centers(lanes):
-    return [CAP + i * PITCH for i in range(lanes)]
-
-
-def _posts():
-    """One post between each pair of spools; the second stands there with one spool too."""
-    return [CAP + PITCH / 2, CAP + 2.5 * PITCH]
+    return [x + side * PAIR_HALF for x in POSTS for side in (-1, 1)][:lanes]
 
 
 def draw_art(sc, colors, tier):
     detail = tier == "full"
     c = spool.spool_constants(_REPO)
-    width = 1.0
+    width = POSTS[1] + AXLE_HALF + 0.03
     sc.poly([(0.0, 0.0, 0), (width + 0.03, 0.0, 0), (width + 0.03, BEAM_D + 0.05, 0), (0, BEAM_D + 0.05, 0)], "#000", 0.45, blur=True)
-    _box(sc, 0.04, width - 0.04, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
-    # Posts, arms and guides stand behind the spools, which overlap them.
-    for x in _posts():
-        y0, y1 = SPOOL_Y + 0.04, SPOOL_Y + 0.04 + POST_D
-        _box(sc, x - POST_HALF, x + POST_HALF, y0, y1, BEAM_H, SPOOL_Z, WHITE)
-        _box(sc, x - POST_HALF / 2, x + POST_HALF / 2, y0, y1, SPOOL_Z, GUIDE_Z, WHITE)
-        _box(sc, x - 0.075, x + 0.075, y0, y1, GUIDE_Z, GUIDE_Z + 0.022, WHITE)
+    _box(sc, 0.03, width - 0.01, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
+    # Posts, bars and guides stand behind the spools, which overlap them.
+    for x in POSTS:
+        y0, y1 = SPOOL_Y + 0.02, SPOOL_Y + 0.02 + POST_D
+        _box(sc, x - POST_HALF, x + POST_HALF, y0, y1, BEAM_H, SPOOL_Z + 0.05, WHITE)
         if detail:
-            for side in (-0.066, 0.066):
+            # The slot through each post.
+            sc.poly(kit.rrect_front(x - 0.012, x + 0.012, BEAM_H + 0.035, BEAM_H + 0.13, 0.012, y0 - 0.001), SHADOW)
+        _box(sc, x - STEM_HALF, x + STEM_HALF, y0, y1, SPOOL_Z + 0.05, GUIDE_Z, WHITE)
+        _box(sc, x - 0.085, x + 0.085, y0, y1, GUIDE_Z, GUIDE_Z + 0.022, WHITE)
+        if detail:
+            for side in (-0.075, 0.075):
                 _box(sc, x + side - 0.01, x + side + 0.01, y0 - 0.01, y0 + 0.01, GUIDE_Z - 0.02, GUIDE_Z, SHADOW)
+        kit.roller(sc, x - AXLE_HALF, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, WHITE, WHITE, flange_k=1.35, solid=True)
     for lane, (xc, col) in enumerate(zip(_centers(len(colors)), colors)):
         spool.draw_spool(sc, (xc, SPOOL_Y, SPOOL_Z), SPOOL_R, col, c, lane, detail=detail)
+    # The near end of each bar comes out through its spool's hub.
+    sc.layer = "front"
+    for x in POSTS:
+        kit.roller(sc, x + AXLE_HALF - 0.05, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, WHITE, WHITE, flange_k=1.35, left_flange=False, solid=True)
 
 
 _WHITE_RGB, _SHADOW_RGB = int(WHITE[1:], 16), int(SHADOW[1:], 16)
