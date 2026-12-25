@@ -44,7 +44,7 @@ constexpr ProfilePoint k_ams_ht_cheek[] = {{0.0000f, 0.00f}, {1.0000f, 0.00f}};
 constexpr ProfilePoint k_ams_ht_dome[] = {{0.0000f, 0.00f}, {0.0037f, 18.49f}, {0.0147f, 27.51f}, {0.0442f, 40.14f}, {0.0879f, 51.06f}, {0.1237f, 57.08f}, {0.1852f, 63.87f}, {0.2531f, 67.65f}, {0.7000f, 68.38f}, {0.7469f, 67.65f}, {0.8148f, 63.87f}, {0.8763f, 57.08f}, {0.9121f, 51.06f}, {0.9558f, 40.14f}, {0.9853f, 27.51f}, {0.9963f, 18.49f}, {1.0000f, 0.00f}};
 constexpr FrontPart k_bmcu_front[] = {{FrontAnchor::Span, 1.00f, 1.00f, 1.00f, 13.00f, 0xc9cbcf, 3}, {FrontAnchor::Lane, -14.00f, 14.00f, 4.00f, 10.00f, 0x173a6e, 2}};
 constexpr ProfilePoint k_bmcu_cheek[] = {{0.0000f, 0.00f}, {1.0000f, 0.00f}};
-constexpr FrontPart k_kx_holder_front[] = {{FrontAnchor::Span, 1.00f, 1.00f, 1.00f, 13.00f, 0xe6e7e5, 3}, {FrontAnchor::Lane, -14.00f, 14.00f, 4.00f, 10.00f, 0x9b9d9c, 2}};
+constexpr FrontPart k_kx_holder_front[] = {{FrontAnchor::Span, 1.00f, 1.00f, 1.00f, 13.00f, 0xd3d4d6, 3}, {FrontAnchor::Lane, -14.00f, 14.00f, 4.00f, 10.00f, 0x8f9193, 2}};
 constexpr ProfilePoint k_kx_holder_cheek[] = {{0.0000f, 0.00f}, {1.0000f, 0.00f}};
 constexpr FrontPart k_night_owl_front[] = {{FrontAnchor::Span, 0.00f, 0.00f, 0.00f, 22.00f, 0x1d2f55, 3, 0}, {FrontAnchor::Span, 7.00f, 7.00f, 6.00f, 17.00f, 0x14171f, 2, 2}, {FrontAnchor::Lane, -19.00f, 19.00f, -14.00f, 0.00f, 0x2e2f33, 5}, {FrontAnchor::Lane, -3.00f, 3.00f, -17.00f, 1.00f, 0x1d2f55, 1, 0}};
 constexpr ProfilePoint k_night_owl_cheek[] = {{0.0000f, 0.00f}, {1.0000f, 0.00f}};
@@ -152,7 +152,7 @@ const UnitShell kShells[] = {
     {"kms", k_kms_cheek, 2, k_kms_dome, 17, 4, 0.00f, 61.6f, 12.0f, true, Combiner::External, false, 0x55575b, 0x000000, k_kms_front, 2, false, 0x0},
     {"ams_ht", k_ams_ht_cheek, 2, k_ams_ht_dome, 17, 1, 0.00f, 66.5f, 7.0f, true, Combiner::Absent, false, 0x3a3b40, 0x000000, k_ams_ht_front, 2, false, 0x0},
     {"bmcu", k_bmcu_cheek, 2, nullptr, 0, 4, 0.00f, 14.0f, 8.0f, false, Combiner::External, false, 0xc9cbcf, 0x000000, k_bmcu_front, 2, true, 0x0, nullptr, 0, nullptr, 0, 0x000000, 0.0f, true},
-    {"kx_holder", k_kx_holder_cheek, 2, nullptr, 0, 4, 0.00f, 14.0f, 8.0f, false, Combiner::Internal, false, 0xe6e7e5, 0x000000, k_kx_holder_front, 2, false, 0x18, nullptr, 0, nullptr, 0, 0x000000, 0.0f, true},
+    {"kx_holder", k_kx_holder_cheek, 2, nullptr, 0, 4, 0.00f, 14.0f, 8.0f, false, Combiner::Internal, false, 0xd3d4d6, 0x000000, k_kx_holder_front, 2, false, 0x18, nullptr, 0, nullptr, 0, 0x000000, 0.0f, true},
     {"night_owl", k_night_owl_cheek, 2, nullptr, 0, 2, 0.00f, 22.0f, 9.0f, false, Combiner::Internal, false, 0x1d2f55, 0x000000, k_night_owl_front, 4, false, 0x0, nullptr, 0, nullptr, 0, 0x000000, 12.0f, false, 0x3b, {0x3a4f7c, 0x8f939c, 0x151921}, 0},
     {"quattro_box", k_quattro_box_cheek, 2, k_quattro_box_dome, 17, 4, 0.00f, 36.0f, 9.0f, true, Combiner::External, false, 0x3b3836, 0x000000, k_quattro_box_front, 3, false, 0x0, nullptr, 0, nullptr, 0, 0x000000, 0.0f, false, 0x1b, {0x403d3b, 0xc67aff, 0x000000}, 0},
     {"mmx", k_mmx_cheek, 2, nullptr, 0, 4, 0.00f, 14.0f, 8.0f, false, Combiner::External, false, 0x1f2022, 0x000000, k_mmx_front, 2, true, 0x0, nullptr, 0, nullptr, 0, 0x000000, 0.0f, true},
@@ -202,8 +202,8 @@ const UnitArtGeom kArtGeoms[] = {
     {"kms", 4, 1.18182f, {0.09265f, 0.21871f, 0.88123f, 0.81045f}, {0.10707f, 0.71409f, 0.65515f, 0.80961f}, k_kms_4_lanes, true},
     {"ams_ht", 1, 1.18182f, {0.31447f, 0.22162f, 0.65731f, 0.80681f}, {0.33945f, 0.78455f, 0.46407f, 0.80626f}, k_ams_ht_1_lanes, true},
     {"bmcu", 4, 1.18182f, {0.20688f, 0.28158f, 0.85725f, 0.78397f}, {0.40715f, 0.77008f, 0.45389f, 0.77823f}, k_bmcu_4_lanes, true},
-    {"kx_holder", 3, 1.18182f, {0.11196f, 0.15544f, 0.85383f, 0.80685f}, {0.15156f, 0.69446f, 0.79645f, 0.80685f}, k_kx_holder_3_lanes, true},
-    {"kx_holder", 4, 1.18182f, {0.10753f, 0.15544f, 0.89247f, 0.80685f}, {0.14713f, 0.69446f, 0.79202f, 0.80685f}, k_kx_holder_4_lanes, true},
+    {"kx_holder", 3, 1.18182f, {0.11196f, 0.13918f, 0.85383f, 0.80685f}, {0.15156f, 0.69446f, 0.79645f, 0.80685f}, k_kx_holder_3_lanes, true},
+    {"kx_holder", 4, 1.18182f, {0.10753f, 0.13918f, 0.89247f, 0.80685f}, {0.14713f, 0.69446f, 0.79202f, 0.80685f}, k_kx_holder_4_lanes, true},
     {"night_owl", 2, 1.18182f, {0.24195f, 0.13045f, 0.73932f, 0.80940f}, {0.25889f, 0.73901f, 0.56365f, 0.79212f}, k_night_owl_2_lanes, true},
     {"quattro_box", 4, 1.18182f, {0.08085f, 0.08439f, 0.88129f, 0.79820f}, {0.11750f, 0.68531f, 0.67173f, 0.78189f}, k_quattro_box_4_lanes, true},
     {"mmx", 4, 1.18182f, {0.25259f, 0.22021f, 0.90297f, 0.78187f}, {0.26526f, 0.74930f, 0.45219f, 0.78187f}, k_mmx_4_lanes, true},
