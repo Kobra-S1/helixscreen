@@ -1422,12 +1422,13 @@ bool AmsBackendAce::apply_slot_delta_locked(SlotInfo& slot, const helix::ace::Sl
         // Only an identified read states what is in the bay. Without one the hub states its
         // own memory of it (#1710).
         helix::ams::SpoolEvidence read;
-        if (entry.tag_read == helix::ace::TagRead::Identified) {
+        const helix::ace::TagRead tag_read = tag_read_of(entry);
+        if (tag_read == helix::ace::TagRead::Identified) {
             read.material = entry.material.value_or(std::string{});
             read.color_rgb = entry.color;
         }
-        read.tag_read_complete = entry.tag_read == helix::ace::TagRead::Identified ||
-                                 entry.tag_read == helix::ace::TagRead::NoTag;
+        read.tag_read_complete = tag_read == helix::ace::TagRead::Identified ||
+                                 tag_read == helix::ace::TagRead::NoTag;
         // Ahead of the lane's overlay, so a record it clears is not painted.
         check_insert_locked(slot, read);
     }
@@ -1487,19 +1488,29 @@ void AmsBackendAce::forget_bay_history_locked() {
     stated_temps_.clear();
 }
 
+helix::ace::TagRead AmsBackendAce::tag_read_of(const helix::ace::SlotDelta& entry) const {
+    // The ACEPRO driver flags a tag before its material has been looked up.
+    if (names_unit_in_commands() && entry.tag_read == helix::ace::TagRead::Identified &&
+        !entry.material) {
+        return helix::ace::TagRead::InProgress;
+    }
+    return entry.tag_read;
+}
+
 void AmsBackendAce::note_tag_frame_locked(int slot_index, const helix::ace::SlotDelta& entry,
                                           std::optional<bool> present) {
     using helix::ace::TagRead;
+    const TagRead tag_read = tag_read_of(entry);
     if (present == false) {
         edited_over_tag_.erase(slot_index);
     }
     // An emptied bay holds no spool to have a tag, and a finished read that found none, or a
     // frame stating the hub's memory, ends the last one. A read not finished yet leaves it.
-    if (present == false || entry.tag_read == TagRead::NoTag || entry.tag_read == TagRead::Memory) {
+    if (present == false || tag_read == TagRead::NoTag || tag_read == TagRead::Memory) {
         tag_readings_.erase(slot_index);
         return;
     }
-    if (entry.tag_read != TagRead::Identified) {
+    if (tag_read != TagRead::Identified) {
         return;
     }
     helix::ams::TagReading reading;
