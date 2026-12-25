@@ -12,15 +12,15 @@ from .. import feeder, kit, spool
 from ..kit import UnitDef
 
 SPOOL_R = 0.25
-# Each post carries a spool PAIR_HALF to either side; the posts stand further apart than a pair's spools, so the
-# gap between the two pairs shows.
-PAIR_HALF, POSTS = 0.195, (0.3, 1.02)
+# Each post carries a spool to its left and one to its right. The offsets are what the shared camera needs for the bar
+# to show between a spool and its post: more to the right, where the near spool would otherwise hide the post.
+LEFT, RIGHT, POSTS = 0.21, 0.37, (0.32, 1.1)
 LANE_COUNTS = (3, 4)
 BEAM_H, BEAM_D = 0.07, 0.16
 SPOOL_Y = BEAM_D / 2 + 0.06
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
-# The bar the spools turn on reaches past the outer flange of each, ending in a cap.
-AXLE_R, AXLE_HALF = 0.036, PAIR_HALF + 0.095
+# The bar the spools turn on ends in a cap just past the spool's hub; the side without a spool stops shorter.
+AXLE_R, CAP_PAST, BARE = 0.036, 0.022, 0.27
 POST_HALF, STEM_R, POST_D = 0.045, 0.019, 0.05
 # The guide bar reaches over both spools of its post.
 GUIDE_HALF, GUIDE_H = 0.15, 0.036
@@ -40,8 +40,20 @@ def _rod(sc, x, y, z0, z1, r, color):
     sc.prism(foot, z0, z1, color, amb=0.72, dif=0.5, spec=0.25, power=16)
 
 
-def _bar(sc, x0, x1, capped=True):
+def _bar(sc, x0, x1, capped=False):
     kit.roller(sc, x0, x1, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, right_flange=capped, solid=True)
+
+
+def _fitting(sc, x, y, z, detail):
+    """A push fitting standing forward out of the guide bar's face at y, with the tube leaving it toward the viewer."""
+    def ring(yy, r):
+        return [(x + r * math.cos(2 * math.pi * i / 16), yy, z + r * math.sin(2 * math.pi * i / 16)) for i in range(16)]
+
+    for k in range(9):
+        sc.poly(ring(y - 0.004 * k, 0.019), FITTING)
+    sc.poly(ring(y - 0.034, 0.015), TUBE)
+    if detail:
+        sc.line([(x, y - 0.034, z), (x, y - 0.075, z + 0.004), (x, y - 0.11, z + 0.02)], TUBE, 0.015)
 
 
 def _post(sc, x, detail):
@@ -53,47 +65,41 @@ def _post(sc, x, detail):
 
 
 def _centers(lanes):
-    return [x + side * PAIR_HALF for x in POSTS for side in (-1, 1)][:lanes]
+    return [x + side for x in POSTS for side in (-LEFT, RIGHT)][:lanes]
 
 
 def draw_art(sc, colors, tier):
     detail = tier == "full"
     c = spool.spool_constants(_REPO)
-    width = POSTS[1] + AXLE_HALF + 0.03
+    half_width = c["spool_width"] * SPOOL_R / c["flange_radius"] / 2
+    centers = _centers(len(colors))
+    # Which posts carry a spool on their right: all of them with four spools, the first only with three.
+    full = [x + RIGHT in centers for x in POSTS]
+    reach = [RIGHT + half_width + CAP_PAST if spool_there else BARE for spool_there in full]
+    width = POSTS[1] + RIGHT + half_width + CAP_PAST + 0.04
     sc.poly([(0.0, 0.0, 0), (width + 0.03, 0.0, 0), (width + 0.03, BEAM_D + 0.05, 0), (0, BEAM_D + 0.05, 0)], "#000", 0.45, blur=True)
     _box(sc, 0.03, width - 0.01, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
     # Posts, bars and guides stand behind the spools, which overlap them.
-    for x in POSTS:
+    for x, right in zip(POSTS, reach):
         y0, y1 = SPOOL_Y + 0.02, SPOOL_Y + 0.02 + POST_D
-        kit.roller(sc, x - AXLE_HALF, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, solid=True)
+        # The bar goes through the post: draw it first, so the post covers its middle.
+        kit.roller(sc, x - LEFT - half_width, x + right, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, right_flange=True, solid=True)
         _post(sc, x, detail)
         ym = (y0 + y1) / 2
         _rod(sc, x, ym, SPOOL_Z + 0.05, GUIDE_Z, STEM_R, PLASTIC)
         _box(sc, x - GUIDE_HALF, x + GUIDE_HALF, y0, y1, GUIDE_Z, GUIDE_Z + GUIDE_H, PLASTIC)
         for side in (-1, 1):
-            # A push fitting in each end of the bar, the tube leaving it sideways.
-            end = x + side * GUIDE_HALF
-            z = GUIDE_Z + GUIDE_H / 2
-            kit.roller(sc, *sorted((end, end + side * 0.022)), ym, z, 0.014, FITTING, FITTING, left_flange=False, right_flange=False, solid=True)
-            if detail:
-                sc.line([(end + side * 0.02, ym, z), (end + side * 0.05, ym, z + 0.012)], TUBE, 0.014)
-    for lane, (xc, col) in enumerate(zip(_centers(len(colors)), colors)):
+            _fitting(sc, x + side * (GUIDE_HALF - 0.026), y0, GUIDE_Z + GUIDE_H / 2, detail)
+    for lane, (xc, col) in enumerate(zip(centers, colors)):
         spool.draw_spool(sc, (xc, SPOOL_Y, SPOOL_Z), SPOOL_R, col, c, lane, detail=detail)
-    # In front of the spools, each bar leaves the hub of the last spool on it. Past a second spool that is its near
-    # end. With three spools the second post's near side is bare: the post stands before that spool, so it is drawn
-    # again over the spool and the bar, and the bare end comes out of its near face.
+    # In front of the spools: each bar runs from the left spool's hub into the post, and the post stands before it.
+    # A right spool's bar comes out of its hub again to the cap.
     sc.layer = "front"
-    half_width = c["spool_width"] * SPOOL_R / c["flange_radius"] / 2
-    centers = _centers(len(colors))
-    for x in POSTS:
-        on_post = [xc for xc in centers if abs(xc - x) <= PAIR_HALF + 1e-6]
-        face = max(on_post) + half_width
-        if len(on_post) == 2:
-            _bar(sc, face, x + AXLE_HALF)
-        else:
-            _bar(sc, face, x, capped=False)
-            _post(sc, x, detail)
-            _bar(sc, x + POST_HALF, x + AXLE_HALF)
+    for x, right, spool_there in zip(POSTS, reach, full):
+        _bar(sc, x - LEFT + half_width, x - POST_HALF * 0.5)
+        _post(sc, x, detail)
+        if spool_there:
+            _bar(sc, x + RIGHT + half_width, x + right, capped=True)
 
 
 _BODY_RGB, _SHADOW_RGB = int(PLASTIC[1:], 16), int(SHADOW[1:], 16)
