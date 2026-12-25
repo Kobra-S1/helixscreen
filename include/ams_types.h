@@ -146,6 +146,8 @@ inline constexpr AmsTypeTraits kAmsTypeTraits[] = {
     // replaces this name on screen once the first status arrives.
     {AmsType::LANE_STATUS, "Lane Status", "Lane Status Surface", "lane_status", "lane_status",
      AmsBufferRows::None, nullptr, false, false},
+    {AmsType::KOBRA_X, "Kobra X", "Anycubic Kobra X toolhead", "kobra_x", "kobra_x",
+     AmsBufferRows::None, nullptr, true, false},
 };
 
 /// The row for @p type; the NONE row for a value with none.

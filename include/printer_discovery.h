@@ -546,7 +546,8 @@ class PrinterDiscovery {
     /// purpose. A new flag or count joins here beside its member.
     [[nodiscard]] std::vector<int> filament_system_facts() const {
         return {has_snapmaker_, has_afc_lite_,        has_zmod_afclite_,    has_zmod_afc(),
-                has_indx_,      has_openams_manager_, qidi_box_slot_count_, has_lane_status_};
+                has_indx_,      has_openams_manager_, qidi_box_slot_count_, has_lane_status_,
+                has_kx_toolchanger_};
     }
 
     /// @brief All detected AMS/filament systems (may include multiple backends)
@@ -1351,6 +1352,7 @@ class PrinterDiscovery {
     std::string medusahc_object_name_;
     bool has_indx_ = false;
     bool has_lane_status_ = false;
+    bool has_kx_toolchanger_ = false;
     bool has_save_variables_ = false;
     bool has_mod_params_ = false;
     bool has_spoollink_ = false;

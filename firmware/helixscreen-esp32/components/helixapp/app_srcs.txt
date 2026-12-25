@@ -196,6 +196,7 @@ src/printer/ams_backend_cfs_purge.cpp
 src/printer/ams_backend_happy_hare.cpp
 src/printer/ams_backend_happy_hare_device.cpp
 src/printer/ams_backend_indx.cpp
+src/printer/ams_backend_kx.cpp
 src/printer/ams_backend_lane_status.cpp
 src/printer/ams_backend_multiace.cpp
 src/printer/ams_backend_openams.cpp
