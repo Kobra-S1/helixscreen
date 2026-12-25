@@ -7,10 +7,12 @@
 #include "../test_helpers/mock_printer.h"
 #include "ams_backend_ace.h"
 #include "ams_types.h"
+#include "ams_unit_shell.h"
 #include "core/update_queue.h"
 #include "fake_moonraker_client.h"
 #include "lane_source_store.h"
 #include "lvgl_test_fixture.h"
+#include "printer_detector.h"
 #include "printer_discovery.h"
 #include "test_helpers/ace_backend_test_helper.h"
 #include "test_helpers/backend_user_edit.h"
@@ -262,4 +264,28 @@ TEST_CASE_METHOD(SharedMode, "Eject and the toolhead buttons reach the tool chan
     CHECK(sent() == "KX_UNLOAD_ALL");
     REQUIRE(ace.execute_device_action("kx_check_spools").success());
     CHECK(sent() == "KX_CHECK_SPOOLS");
+}
+
+TEST_CASE_METHOD(SharedMode, "Kobra X direct spools are drawn on the machine's holder",
+                 "[ams][ace][kx][unit-art]") {
+    start();
+    const auto info = ace.get_system_info();
+    const auto drawing = [](const helix::AmsSystemInfo& system, int unit) {
+        const auto* shell = helix::ui::tray::unit_shell_for(system, unit, false, {});
+        REQUIRE(shell != nullptr);
+        CHECK(helix::ui::tray::unit_shell_has_art_for(*shell, system.units[unit].slot_count));
+        return std::string(shell->id);
+    };
+    CHECK(drawing(info, 0) == "ace_pro");
+    CHECK(drawing(info, kToolheadUnit) == "kx_holder");
+
+    // Four spools and no ACE is the Kobra X backend's own system.
+    helix::AmsSystemInfo direct = info;
+    direct.type = helix::AmsType::KOBRA_X;
+    direct.units = {info.units[kToolheadUnit]};
+    direct.units[0].slots.resize(4);
+    direct.units[0].slot_count = 4;
+    CHECK(drawing(direct, 0) == "kx_holder");
+
+    CHECK(PrinterDetector::get_toolhead_style("Anycubic Kobra X") == "anycubic_kobra_x");
 }
