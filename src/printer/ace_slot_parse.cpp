@@ -38,7 +38,8 @@ SlotStatus slot_status_from_string(const std::string& status_str) {
     // to empty.
     if (status_str == "available" || status_str == "loaded" || status_str == "ready" ||
         status_str == "preload" || status_str == "running" || status_str == "feeding" ||
-        status_str == "unwinding" || status_str == "shifting" || status_str == "identifying") {
+        status_str == "unwinding" || status_str == "shifting" || status_str == "identifying" ||
+        status_str == "gear_err" || status_str == "upgrading" || status_str == "searching") {
         return SlotStatus::AVAILABLE;
     }
     return SlotStatus::UNKNOWN;

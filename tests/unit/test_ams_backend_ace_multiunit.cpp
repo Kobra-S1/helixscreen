@@ -645,3 +645,34 @@ TEST_CASE_METHOD(UnitsFixture, "ACE each unit's dryer keeps its own limit and lo
     CHECK(helper.get_dryer_info(1).max_temp_c == 65.0f);
     CHECK(helper.get_dryer_info(1).duration_min == 720);
 }
+
+TEST_CASE_METHOD(UnitsFixture, "ACE a faulted or busy slot still holds its spool",
+                 "[ams][ace][multiunit][acepro]") {
+    start(2, -1);
+    json slots = second_unit_slots();
+    slots[1]["status"] = "gear_err";
+    slots[2]["status"] = "upgrading";
+    slots[3]["status"] = "searching";
+    send_frame(helper, unit_delta(1, json{{"slots", slots}}));
+    for (int slot = 5; slot < 8; ++slot) {
+        CHECK(helper.get_slot_info(slot).status == SlotStatus::AVAILABLE);
+    }
+}
+
+TEST_CASE_METHOD(UnitsFixture, "ACE only ACEPRO waits for the material of a flagged tag",
+                 "[ams][ace][multiunit][acepro]") {
+    const json tag = {{"status", "ready"}, {"rfid", true}, {"material", ""}, {"color", {255, 0, 0}}};
+    json slots = second_unit_slots();
+    slots[0] = tag;
+
+    SECTION("ACEPRO flags a tag before looking its material up") {
+        start(2, -1);
+        send_frame(helper, unit_delta(1, json{{"slots", slots}}));
+        CHECK_FALSE(helper.tag_reading(4));
+    }
+    SECTION("any other driver's read is complete as stated") {
+        send_frame(helper, json{{"ace", {{"slots", slots}}}});
+        REQUIRE(helper.tag_reading(0));
+        CHECK(helper.tag_reading(0)->color_rgb == 0xFF0000u);
+    }
+}

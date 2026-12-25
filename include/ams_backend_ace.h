@@ -310,6 +310,9 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     /// Caller holds mutex_.
     void apply_ace_object_locked(const helix::ace::ObjectDelta& d, int unit);
 
+    /// The slot's tag state as this driver means it. Caller holds mutex_.
+    [[nodiscard]] helix::ace::TagRead tag_read_of(const helix::ace::SlotDelta& entry) const;
+
     /// Keep or drop bay @p slot_index's tag reading from one frame's slot
     /// @p entry (its tag read, material, colour and temperatures) and
     /// @p present. Caller holds mutex_.

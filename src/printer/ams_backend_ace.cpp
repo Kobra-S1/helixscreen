@@ -800,9 +800,18 @@ void AmsBackendAce::apply_hub_temps_locked(int slot_index, SlotInfo& slot,
     slot.nozzle_temp_max = entry.temp_max.value_or(temp > 0 ? temp : slot.nozzle_temp_max);
 }
 
+helix::ace::TagRead AmsBackendAce::tag_read_of(const helix::ace::SlotDelta& entry) const {
+    // The ACEPRO driver flags a tag before its material has been looked up.
+    if (names_unit_in_commands() && entry.tag_read == helix::ace::TagRead::Identified &&
+        !entry.material) {
+        return helix::ace::TagRead::InProgress;
+    }
+    return entry.tag_read;
+}
+
 void AmsBackendAce::note_tag_frame_locked(int slot_index, const helix::ace::SlotDelta& entry,
                                           std::optional<bool> present) {
-    const helix::ace::TagRead tag_read = entry.tag_read;
+    const helix::ace::TagRead tag_read = tag_read_of(entry);
     if (slot_index < 0) {
         return;
     }
@@ -1763,7 +1772,7 @@ bool AmsBackendAce::apply_slot_delta_locked(SlotInfo& slot, const helix::ace::Sl
     // own memory of it (prestonbrown/helixscreen#1710). A read in
     // progress leaves the evidence incomplete, so the insert edge
     // holds its verdict for a later frame.
-    const helix::ace::TagRead tag_read = entry.tag_read;
+    const helix::ace::TagRead tag_read = tag_read_of(entry);
     helix::ams::SpoolEvidence evidence;
     if (tag_read == helix::ace::TagRead::Identified) {
         evidence.material = observed_material.value_or(std::string{});
