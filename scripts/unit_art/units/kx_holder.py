@@ -57,10 +57,14 @@ def draw_art(sc, colors, tier):
         kit.roller(sc, x - AXLE_HALF, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, WHITE, WHITE, flange_k=1.35, solid=True)
     for lane, (xc, col) in enumerate(zip(_centers(len(colors)), colors)):
         spool.draw_spool(sc, (xc, SPOOL_Y, SPOOL_Z), SPOOL_R, col, c, lane, detail=detail)
-    # The near end of each bar comes out through its spool's hub.
+    # Each bar comes out of the hub of the last spool on it and runs to its cap. With three spools the second
+    # post's near half is bare, so that bar shows from the hub onwards.
     sc.layer = "front"
+    half_width = c["spool_width"] * SPOOL_R / c["flange_radius"] / 2
+    centers = _centers(len(colors))
     for x in POSTS:
-        kit.roller(sc, x + AXLE_HALF - 0.05, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, WHITE, WHITE, flange_k=1.35, left_flange=False, solid=True)
+        face = max(xc for xc in centers if abs(xc - x) <= PAIR_HALF + 1e-6) + half_width
+        kit.roller(sc, face, x + AXLE_HALF, SPOOL_Y, SPOOL_Z, AXLE_R, WHITE, WHITE, flange_k=1.35, left_flange=False, solid=True)
 
 
 _WHITE_RGB, _SHADOW_RGB = int(WHITE[1:], 16), int(SHADOW[1:], 16)
