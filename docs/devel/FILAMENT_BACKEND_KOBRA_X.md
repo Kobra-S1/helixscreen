@@ -50,6 +50,9 @@ Its list index is the ACE unit count, `(tool_count - ace_tool_offset) / 4`, and 
 numbering skips the direct slots from the first frame, so no number depends on which unit
 reports first.
 
+The direct inlets merge inside the toolhead, so this unit's view draws its hub on the head
+(`unit_hub_on_toolhead()`); the ACE units keep theirs under the spools.
+
 - A loaded direct spool (`kx_filament.slots[].loaded`) outranks ACEPRO's `current_index`.
 - A busy tool changer reads as an operation under way.
 - A direct slot is edited with `KX_SET_SLOT` and keeps no HelixScreen record.

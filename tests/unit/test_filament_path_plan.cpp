@@ -289,6 +289,23 @@ TEST_CASE("FilamentPath plan: the bypass owns the trunk below its merge only whi
     }
 }
 
+TEST_CASE("FilamentPath plan: a hub on the head keeps a stub only for what stands in it",
+          "[filament-path][plan]") {
+    auto d = make_data(helix::PathTopology::HUB);
+    d->hub_on_toolhead = true;
+    d->show_bypass = false;
+    d->bypass_room = false;
+    d->has_toolhead_sensor = GENERATE(false, true);
+    CAPTURE(d->has_toolhead_sensor);
+    const LinearHubFrame f = compute_linear_hub_frame(*d, geometry(), kGlyphTop);
+    const int32_t hub_bottom = f.hub_y + f.hub_h / 2;
+    const int32_t close = kGlyphTop - f.sensor_r;
+    if (d->has_toolhead_sensor)
+        CHECK(hub_bottom < close);
+    else
+        CHECK(hub_bottom == close);
+}
+
 TEST_CASE("FilamentPath plan: the longest route and sixteen lanes fit the segment budgets",
           "[filament-path][plan]") {
     static PathPlan plan;

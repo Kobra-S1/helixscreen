@@ -5,6 +5,8 @@
 // direct inlets show as one more unit, numbered before the ACE slots so that a
 // slot's number is its tool's.
 
+#include "ui_ams_detail.h"
+#include "ui_filament_path_canvas.h"
 #include "ui_unit_art.h"
 
 #include "../test_helpers/mock_printer.h"
@@ -17,6 +19,7 @@
 #include "lvgl_test_fixture.h"
 #include "printer_detector.h"
 #include "printer_discovery.h"
+#include "src/ui/filament/ui_filament_path_internal.h"
 #include "test_helpers/ace_backend_test_helper.h"
 #include "test_helpers/backend_user_edit.h"
 #include "test_helpers/registered_backend.h"
@@ -330,4 +333,20 @@ TEST_CASE_METHOD(SharedMode, "An empty Kobra X holder draws no spool, an empty A
     empty(kFirstAce);
     CHECK(reel_shown(0));
     lv_obj_delete(art);
+}
+
+TEST_CASE_METHOD(SharedMode, "Only the Kobra X direct inlets merge on the toolhead",
+                 "[ams][ace][kx]") {
+    start();
+    CHECK(ace.unit_hub_on_toolhead(kToolheadUnit));
+    CHECK_FALSE(ace.unit_hub_on_toolhead(0));
+    CHECK_FALSE(ace.unit_hub_on_toolhead(1));
+    CHECK_FALSE(ace.unit_hub_on_toolhead(-1));
+
+    lv_obj_t* canvas = ui_filament_path_canvas_create(test_screen());
+    for (int unit : {kToolheadUnit, 0}) {
+        CAPTURE(unit);
+        ams_detail_setup_path_canvas(canvas, nullptr, unit);
+        CHECK(helix::ui::fpath::get_data(canvas)->hub_on_toolhead == (unit == kToolheadUnit));
+    }
 }

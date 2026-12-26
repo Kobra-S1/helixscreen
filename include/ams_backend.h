@@ -879,6 +879,12 @@ class AmsBackend : public AmsCapabilityHost {
         return traits().hub_on_toolhead;
     }
 
+    /// The same for one unit's own view, where units of one backend merge in different places.
+    [[nodiscard]] virtual bool unit_hub_on_toolhead(int unit_index) const {
+        (void)unit_index;
+        return hub_on_toolhead();
+    }
+
     /**
      * @brief Get the path topology for a specific unit
      *

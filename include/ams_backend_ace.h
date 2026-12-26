@@ -133,6 +133,8 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     }();
     /// kTraits, plus what [kx_toolchanger] adds on a Kobra X.
     [[nodiscard]] BackendTraits traits() const override;
+    /// True for the Kobra X direct inlets, which merge inside the toolhead.
+    [[nodiscard]] bool unit_hub_on_toolhead(int unit_index) const override;
 
     // Kobra X shared mode: the direct inlets' unit (ams_backend_ace_kx.cpp).
     [[nodiscard]] bool supports_lane_eject() const override;

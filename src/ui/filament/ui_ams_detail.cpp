@@ -1418,7 +1418,8 @@ bool ams_detail_setup_path_canvas(lv_obj_t* canvas, lv_obj_t* slot_grid, int uni
     // A passthrough selector with an on-head combiner draws as the merge fan
     // with the hub at the toolhead: the slots ARE the selector's per-lane
     // outputs, and each tube runs the full height to the combiner.
-    if (backend->hub_on_toolhead())
+    const bool head_hub = backend->unit_hub_on_toolhead(unit_index);
+    if (head_hub)
         topo = helix::PathTopology::HUB;
     // A unit's enclosed and open drawings merge their lanes alike, so no climate lookup.
     const tray::UnitShell* drawn_unit = view_shell(info, unit_index, false);
@@ -1426,7 +1427,7 @@ bool ams_detail_setup_path_canvas(lv_obj_t* canvas, lv_obj_t* slot_grid, int uni
     topo = helix::ui::fpath::combined_topology(
         drawn_unit ? drawn_unit->combiner : tray::Combiner::Absent, carriage, topo);
     ui_filament_path_canvas_set_topology(canvas, static_cast<int>(topo));
-    ui_filament_path_canvas_set_hub_on_toolhead(canvas, backend->hub_on_toolhead());
+    ui_filament_path_canvas_set_hub_on_toolhead(canvas, head_hub);
     ui_filament_path_canvas_set_port_block(canvas, drawn_unit && drawn_unit->port_block);
     // Only the gate counts the art exists for draw it.
     const tray::RailFaceArt* rail = drawn_unit && helix::ui::fpath::unit_art_drawn(topo, carriage)
@@ -1438,7 +1439,7 @@ bool ams_detail_setup_path_canvas(lv_obj_t* canvas, lv_obj_t* slot_grid, int uni
     // here too: the overview's own rule decides both. A hub mounted on the head feeds
     // it by construction, and the all-units view always reaches a toolhead.
     const bool linear_hub = topo == helix::PathTopology::HUB || topo == helix::PathTopology::LINEAR;
-    const bool feeds_toolhead = !linear_hub || unit_index < 0 || backend->hub_on_toolhead() ||
+    const bool feeds_toolhead = !linear_hub || unit_index < 0 || head_hub ||
                                 helix::ui::unit_feeds_toolhead(info, backend, unit_index);
     ui_filament_path_canvas_set_feeds_toolhead(canvas, feeds_toolhead);
 

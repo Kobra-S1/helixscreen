@@ -206,6 +206,11 @@ std::string AmsBackendAce::with_kx_endless(const std::string& ace_gcode,
 
 // Single-spool eject: [kx_toolchanger] does it for direct inlets only
 
+bool AmsBackendAce::unit_hub_on_toolhead(int unit_index) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return unit_index >= 0 && unit_index == kx_unit_;
+}
+
 bool AmsBackendAce::supports_lane_eject() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return kx_unit_ >= 0;
