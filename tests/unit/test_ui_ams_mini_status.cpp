@@ -251,6 +251,7 @@ class UnitSplitMock : public AmsBackendMock {
     explicit UnitSplitMock(int slot_count) : AmsBackendMock(slot_count) {}
     std::vector<int> unit_sizes;
     int current = -1; ///< the lane loaded into the toolhead; -1 none
+    bool numbered_backwards = false; ///< the last listed unit holds slot 0
 
     [[nodiscard]] bool is_filament_loaded() const override {
         return current >= 0;
@@ -267,7 +268,12 @@ class UnitSplitMock : public AmsBackendMock {
             all.insert(all.end(), unit.slots.begin(), unit.slots.end());
         info.units.clear();
         int first = 0;
+        int end = 0;
+        for (const int size : unit_sizes)
+            end += size;
         for (size_t u = 0; u < unit_sizes.size(); ++u) {
+            if (numbered_backwards)
+                first = end -= unit_sizes[u];
             AmsUnit unit;
             unit.unit_index = static_cast<int>(u);
             unit.name = "Unit_" + std::to_string(u);
@@ -374,6 +380,34 @@ TEST_CASE_METHOD(LVGLUITestFixture, "ams_mini: the active unit's box follows the
     process_lvgl(50);
     CHECK_FALSE(lv_obj_has_state(box_of(0), LV_STATE_CHECKED));
     CHECK(lv_obj_has_state(box_of(4), LV_STATE_CHECKED));
+
+    lv_obj_delete(w);
+    ams.clear_backends();
+    ams.deinit_subjects();
+}
+
+// The Kobra X lists its ACE units first and numbers them last.
+TEST_CASE_METHOD(LVGLUITestFixture, "ams_mini: unit rows run in slot-number order",
+                 "[ui][ams_mini]") {
+    auto& ams = AmsState::instance();
+    ams.init_subjects(false);
+    auto mock = std::make_unique<UnitSplitMock>(7);
+    mock->unit_sizes = {4, 3};
+    mock->numbered_backwards = true;
+    ams.set_backend(std::move(mock));
+    ams.sync_from_backend();
+
+    ui_ams_mini_status_init();
+    lv_obj_t* w = ui_ams_mini_status_create(test_screen(), 100);
+    ui_ams_mini_status_set_width(w, 130);
+    helix::ui::UpdateQueue::instance().drain();
+
+    auto box_index = [&](int slot) {
+        lv_obj_t* bar = ams_mini_test::lane_bar_for_slot(w, slot);
+        REQUIRE(bar != nullptr);
+        return lv_obj_get_index(lv_obj_get_parent(lv_obj_get_parent(bar))); // lanes -> unit box
+    };
+    CHECK(box_index(0) < box_index(3));
 
     lv_obj_delete(w);
     ams.clear_backends();

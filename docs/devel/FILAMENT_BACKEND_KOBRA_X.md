@@ -43,8 +43,11 @@ change goes through the tool changer, which turns the turret: load `T<n>`, unloa
 cancel `KX_CHANGE_TOOL TOOL=-1`.
 
 In shared mode (`inlet_kinds` holds both `direct` and `ace`) the direct inlets are one
-more unit, "Toolhead", after the ACE units. Its index is the ACE unit count,
-`(tool_count - ace_tool_offset) / 4`, so its slot numbers do not depend on which unit
+more unit, "ACEGEN2". It is listed after the ACE units, so a unit's position stays its
+ACEPRO instance number, but its slots are numbered first: a slot number is its tool number
+(direct T0-T2, ACE from T3). The overview and the home strip draw units in slot-number order.
+Its list index is the ACE unit count, `(tool_count - ace_tool_offset) / 4`, and the ACE
+numbering skips the direct slots from the first frame, so no number depends on which unit
 reports first.
 
 - A loaded direct spool (`kx_filament.slots[].loaded`) outranks ACEPRO's `current_index`.
@@ -58,5 +61,5 @@ Combo mode (one ACE, a tube per inlet) adds no unit. It gets the tool changer co
 ## Not covered
 
 Unload All and Check Spools run without a confirmation. The spool check report and the
-RFID assign page are not shown; `[kx_rfid]`'s own Klipper prompt is. The toolhead unit is
-drawn with ACE unit art. Combo mode draws one shared path. Not run on hardware.
+RFID assign page are not shown; `[kx_rfid]`'s own Klipper prompt is. Combo mode draws one
+shared path.

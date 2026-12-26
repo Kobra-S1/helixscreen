@@ -629,6 +629,10 @@ class AmsBackendAce : public AmsSubscriptionBackend,
     /// The command loading driver tool @p tool, or unloading for -1.
     [[nodiscard]] std::string change_tool_gcode(int tool) const;
     /// Whether @p slot_index is a direct inlet's. The unlocked form takes mutex_.
+    /// Take the changer's objects from @p status without rebuilding anything.
+    void kx_note_status(const nlohmann::json& status);
+    /// Direct inlets of a shared-mode Kobra X, which take the first slot numbers.
+    [[nodiscard]] int kx_direct_slots_locked() const;
     [[nodiscard]] bool kx_toolhead_slot_locked(int slot_index) const;
     [[nodiscard]] bool kx_toolhead_slot(int slot_index) const;
     /// Drop the toolhead unit and what the last session stated. Caller holds mutex_.

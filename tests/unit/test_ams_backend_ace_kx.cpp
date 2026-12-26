@@ -2,7 +2,9 @@
 //
 // Kobra X shared mode: inlets 1-3 are direct-fed T0-T2 ([kx_filament]), inlet 4
 // takes every ACE slot (ACEPRO), and [kx_toolchanger] changes all of them. The
-// direct inlets show as one more unit after the ACE units.
+// direct inlets show as one more unit, numbered before the ACE slots so that a
+// slot's number is its tool's.
+
 
 #include "../test_helpers/mock_printer.h"
 #include "ams_backend_ace.h"
@@ -17,6 +19,7 @@
 #include "test_helpers/ace_backend_test_helper.h"
 #include "test_helpers/backend_user_edit.h"
 #include "test_helpers/registered_backend.h"
+#include "ui/ams_drawing_utils.h"
 
 #include <string>
 
@@ -28,8 +31,9 @@ using namespace ace_fixtures;
 
 namespace {
 
-constexpr int kToolheadUnit = 2;   // after two ACE units
-constexpr int kFirstDirect = 8;    // their 8 slots come first
+constexpr int kToolheadUnit = 2; // listed after two ACE units
+constexpr int kFirstDirect = 0;  // numbered before them, as T0-T2
+constexpr int kFirstAce = 3;     // the ACE slots are T3 and up
 
 json direct_slot(int tool, const char* material, bool loaded) {
     return {{"tool", tool},         {"inlet", tool + 1},    {"status", "ready"},
@@ -118,23 +122,32 @@ struct SharedMode : LVGLTestFixture {
 
 } // namespace
 
-TEST_CASE_METHOD(SharedMode, "Kobra X direct inlets are a unit after the ACE units",
+TEST_CASE_METHOD(SharedMode, "Kobra X direct inlets are a unit numbered before the ACE slots",
                  "[ams][ace][kx]") {
     start();
     const auto info = ace.get_system_info();
     REQUIRE(info.units.size() == 3);
     CHECK(info.total_slots == 11);
     const auto& toolhead = info.units[kToolheadUnit];
-    CHECK(toolhead.name == "Toolhead");
+    CHECK(toolhead.name == "ACEGEN2");
     CHECK_FALSE(toolhead.absent);
     CHECK(toolhead.first_slot_global_index == kFirstDirect);
     REQUIRE(toolhead.slots.size() == 3);
     CHECK(toolhead.slots[1].material == "PETG");
     CHECK(toolhead.slots[1].mapped_tool == 1);
-    CHECK(info.units[0].slots[0].mapped_tool == 3);
+    CHECK(info.units[0].first_slot_global_index == kFirstAce);
+    CHECK(info.units[1].first_slot_global_index == kFirstAce + 4);
     REQUIRE(info.tool_to_slot_map.size() == 11);
-    CHECK(info.tool_to_slot_map[0] == kFirstDirect);
-    CHECK(info.tool_to_slot_map[3] == 0);
+    for (int tool = 0; tool < 11; ++tool) {
+        CHECK(info.tool_to_slot_map[static_cast<size_t>(tool)] == tool);
+        REQUIRE(info.get_slot_global(tool) != nullptr);
+        CHECK(info.get_slot_global(tool)->mapped_tool == tool);
+    }
+    // The overview's cards and pages: the toolhead first.
+    CHECK(ams_draw::compute_system_tool_layout(info, &ace).display_order ==
+          std::vector<int>{kToolheadUnit, 0, 1});
+    // The ACE slots are filed under their final numbers from the first frame.
+    CHECK(helix::ams::lane_sources(ace.lane_id(kFirstAce + 7)).sensed.has_value());
     CHECK_FALSE(ace.get_dryer_info(kToolheadUnit).supported);
 
     helix::PrinterDiscovery hw;
@@ -158,7 +171,7 @@ TEST_CASE_METHOD(SharedMode, "Every Kobra X change goes through the tool changer
         CHECK(sent() == "T2");
     }
     SECTION("ACE slot on the second unit") {
-        REQUIRE(ace.load_filament(5).success());
+        REQUIRE(ace.load_filament(kFirstAce + 5).success());
         CHECK(sent() == "T8");
     }
     SECTION("unload") {
@@ -167,7 +180,7 @@ TEST_CASE_METHOD(SharedMode, "Every Kobra X change goes through the tool changer
         CHECK(sent() == "KX_CHANGE_TOOL TOOL=-1");
     }
     SECTION("cancel") {
-        REQUIRE(ace.load_filament(0).success());
+        REQUIRE(ace.load_filament(kFirstAce).success());
         REQUIRE(ace.cancel().success());
         CHECK(sent() == "KX_CHANGE_TOOL TOOL=-1");
     }
@@ -212,7 +225,7 @@ TEST_CASE_METHOD(SharedMode, "A direct slot edit goes to kx_filament, an ACE one
     REQUIRE(helix::test::apply_edit(ace, kFirstDirect + 2, edit).success());
     CHECK(sent() == "KX_SET_SLOT T=2 MATERIAL=\"ASA\" COLOR=16,32,48 TEMP=250");
 
-    REQUIRE(helix::test::apply_edit(ace, 4, edit).success());
+    REQUIRE(helix::test::apply_edit(ace, kFirstAce + 4, edit).success());
     CHECK(sent().rfind("ACE_SET_SLOT INSTANCE=1 INDEX=0", 0) == 0);
 }
 
@@ -253,12 +266,12 @@ TEST_CASE_METHOD(SharedMode, "Eject and the toolhead buttons reach the tool chan
     start();
     CHECK(ace.supports_lane_eject());
     CHECK(ace.eject_unavailable_reason(kFirstDirect).empty());
-    CHECK_FALSE(ace.eject_unavailable_reason(0).empty());
+    CHECK_FALSE(ace.eject_unavailable_reason(kFirstAce).empty());
     CHECK_FALSE(ace.clear_spool_refusal(kFirstDirect).empty());
 
     REQUIRE(ace.eject_lane(kFirstDirect + 1).success());
     CHECK(sent() == "KX_UNLOAD_TOOL TOOL=1");
-    CHECK_FALSE(ace.eject_lane(0).success());
+    CHECK_FALSE(ace.eject_lane(kFirstAce).success());
 
     REQUIRE(ace.execute_device_action("kx_unload_all").success());
     CHECK(sent() == "KX_UNLOAD_ALL");

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // AmsBackendAce on the Anycubic Kobra X: [kx_toolchanger] owns every change,
-// and in shared mode its direct-fed inlets are one more unit after the ACE
-// units, their records kept by [kx_filament].
+// and in shared mode its direct-fed inlets are one more unit, listed after the
+// ACE units and numbered before them, their records kept by [kx_filament].
 
 #if HELIX_HAS_ACE
 
@@ -38,6 +38,22 @@ int shared_mode_ace_units(const json& changer) {
 
 } // namespace
 
+void AmsBackendAce::kx_note_status(const json& status) {
+    if (!kx_present_) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    (void)kx::merge_status(kx_snapshot_, status);
+}
+
+int AmsBackendAce::kx_direct_slots_locked() const {
+    if (shared_mode_ace_units(kx_snapshot_.value(kx::kChanger, json::object())) == 0) {
+        return 0;
+    }
+    const json filament = kx_snapshot_.value(kx::kFilament, json::object());
+    return static_cast<int>(filament.value("slots", json::array()).size());
+}
+
 bool AmsBackendAce::kx_toolhead_slot_locked(int slot_index) const {
     if (kx_unit_ < 0 || static_cast<size_t>(kx_unit_) >= system_info_.units.size()) {
         return false;
@@ -61,14 +77,16 @@ std::string AmsBackendAce::change_tool_gcode(int tool) const {
 }
 
 void AmsBackendAce::kx_forget_session_locked() {
+    kx_snapshot_ = json::object();
     if (kx_unit_ >= 0 && static_cast<size_t>(kx_unit_) < system_info_.units.size()) {
         clear_seated_slot_stamp_locked();
         system_info_.units.erase(system_info_.units.begin() + kx_unit_);
+        kx_unit_ = -1;
         (void)index_units_locked();
         publish_tool_map_locked();
+    } else {
+        kx_unit_ = -1;
     }
-    kx_unit_ = -1;
-    kx_snapshot_ = json::object();
     kx_direct_seated_ = false;
     kx_busy_shown_ = false;
     driver_current_index_ = -1;
@@ -102,7 +120,7 @@ void AmsBackendAce::kx_rebuild_unit_locked() {
     }
     AmsUnit& unit = unit_locked(ace_units);
     kx_unit_ = ace_units;
-    unit.name = "Toolhead";
+    unit.name = "ACEGEN2";
     unit.connected = true;
     unit.topology = PathTopology::HUB;
     unit.has_hub_sensor = false;

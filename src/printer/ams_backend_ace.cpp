@@ -309,6 +309,9 @@ void AmsBackendAce::on_started() {
                     // slots (#1069).
                     const json* manager = manager_ace_object(*status);
                     size_t unit_count = 1;
+                    // Slot numbers depend on the changer's layout: know it
+                    // before the first ACE slot is numbered.
+                    kx_note_status(*status);
                     if (has_instance_prefix(matched_key)) {
                         {
                             std::lock_guard<std::mutex> lock(mutex_);
@@ -1235,18 +1238,13 @@ void AmsBackendAce::end_own_op_locked() {
 }
 
 SlotInfo* AmsBackendAce::mutable_slot_locked(int slot_index) {
-    // Caller holds mutex_. Walks each unit's slots as stored, not its
+    // Caller holds mutex_. Bounded by each unit's slots as stored, not its
     // slot_count: a stale count must never hide a slot that writes reach.
-    if (slot_index < 0) {
-        return nullptr;
-    }
-    int remaining = slot_index;
     for (auto& unit : system_info_.units) {
-        const int stored = static_cast<int>(unit.slots.size());
-        if (remaining < stored) {
-            return &unit.slots[static_cast<size_t>(remaining)];
+        const int local = slot_index - unit.first_slot_global_index;
+        if (local >= 0 && local < static_cast<int>(unit.slots.size())) {
+            return &unit.slots[static_cast<size_t>(local)];
         }
-        remaining -= stored;
     }
     return nullptr;
 }
@@ -1278,19 +1276,27 @@ AmsUnit& AmsBackendAce::unit_locked(int unit) {
 bool AmsBackendAce::index_units_locked() {
     // Caller holds mutex_.
     bool moved = false;
-    int next = 0;
-    for (auto& unit : system_info_.units) {
-        if (unit.slot_count > 0 && unit.first_slot_global_index != next) {
+    // The Kobra X's direct inlets are T0 and up, so their unit is numbered first
+    // although it is listed after the ACE units, whose positions are their
+    // instance numbers. Their numbers are reserved before that unit is built.
+    int next = kx_direct_slots_locked();
+    for (size_t u = 0; u < system_info_.units.size(); ++u) {
+        AmsUnit& unit = system_info_.units[u];
+        const bool direct = static_cast<int>(u) == kx_unit_;
+        const int first = direct ? 0 : next;
+        if (unit.slot_count > 0 && unit.first_slot_global_index != first) {
             moved = true;
         }
-        unit.first_slot_global_index = next;
+        unit.first_slot_global_index = first;
         unit.slot_count = static_cast<int>(unit.slots.size());
         for (int i = 0; i < unit.slot_count; ++i) {
             SlotInfo& slot = unit.slots[static_cast<size_t>(i)];
             slot.slot_index = i;
-            slot.global_index = next + i;
+            slot.global_index = first + i;
         }
-        next += unit.slot_count;
+        if (!direct) {
+            next += unit.slot_count;
+        }
     }
     system_info_.total_slots = next;
     return moved;
@@ -2397,7 +2403,7 @@ bool AmsBackendAce::parse_slots_response(const json& data) {
         // own keys rather than from `slot`, which a previous poll's diff has
         // already written - and which, on a rig that once ran the object path,
         // apply_resolved_lane has laid a user's declaration onto.
-        const int idx = static_cast<int>(i);
+        const int idx = slot.global_index;
         if (states_status) {
             helix::ams::Observation sensed(helix::ams::ObservationSource::Sensed);
             sensed.present = observed_present;

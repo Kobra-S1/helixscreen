@@ -69,7 +69,7 @@ void AmsBackendKx::rebuild_locked() {
 
     AmsUnit unit;
     unit.unit_index = 0;
-    unit.name = "Toolhead";
+    unit.name = "ACEGEN2";
     unit.topology = PathTopology::HUB;
     int current_slot = -1;
     std::vector<int> tool_map;

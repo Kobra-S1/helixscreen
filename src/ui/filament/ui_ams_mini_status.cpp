@@ -30,6 +30,7 @@
 #include "observe_language.h"
 #include "panel_widget_size.h"
 #include "settings_manager.h"
+#include "sort_small.h"
 #include "spool_remaining_format.h"
 #include "theme_manager.h"
 #include "ui/ams_drawing_utils.h"
@@ -42,6 +43,7 @@
 #include <climits>
 #include <cstring>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -2428,12 +2430,19 @@ static void sync_from_ams_state(AmsMiniStatusData* data) {
     const helix::AmsSystemInfo& info = *snapshot;
     data->unit_count = static_cast<int>(info.units.size());
     data->absent_slots.clear();
-    for (int u = 0; u < data->unit_count && u < kMaxUnitRows; ++u) {
-        data->unit_rows[u].first_slot = info.units[u].first_slot_global_index;
+    // Rows run in slot-number order, which is not always the list order.
+    std::vector<int> order(info.units.size());
+    std::iota(order.begin(), order.end(), 0);
+    helix::sort_small(order.begin(), order.end(), [&info](int a, int b) {
+        return info.units[a].first_slot_global_index < info.units[b].first_slot_global_index;
+    });
+    for (int row = 0; row < data->unit_count && row < kMaxUnitRows; ++row) {
+        const int u = order[row];
+        data->unit_rows[row].first_slot = info.units[u].first_slot_global_index;
         // An absent unit's bays are not drawn: the row is condemned for having
         // no bars, like the card above it that says Not connected.
-        data->unit_rows[u].slot_count = info.units[u].absent ? 0 : info.units[u].slot_count;
-        data->unit_rows[u].title = helix::ui::unit_display_name(info.units[u], u);
+        data->unit_rows[row].slot_count = info.units[u].absent ? 0 : info.units[u].slot_count;
+        data->unit_rows[row].title = helix::ui::unit_display_name(info.units[u], u);
     }
     for (int i = 0; i < slot_count; ++i) {
         if (info.slot_absent(i)) {
