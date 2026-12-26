@@ -21,9 +21,12 @@ BEAM_H, BEAM_D, BEAM_PAST = 0.075, 0.28, 0.13
 # The posts stand on the middle of the beam.
 SPOOL_Y = BEAM_D / 2 - 0.02
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
-# The bar the spools turn on ends in a cap just past the spool's hub; a side without a spool has no bar.
+# The bar the spools turn on ends in a cap just past the spool's hub; a side that takes none has no bar.
+# Both ends are capped: an empty position shows the bare bar.
 AXLE_R, CAP_PAST = 0.036, 0.022
 POST_HALF, STEM_R, POST_D = 0.045, 0.019, 0.05
+# The camera looks from the right, so a post's side face hides this much of the bar that leaves it rightward.
+POST_HIDES = 0.047
 # The guide bar reaches over both spools of its post.
 GUIDE_HALF, GUIDE_H = 0.15, 0.036
 GUIDE_Z = SPOOL_Z + SPOOL_R + 0.09
@@ -98,29 +101,31 @@ def draw_art(sc, colors, tier):
     centers = _centers(len(colors))
     # Which posts carry a spool on their right: all of them with four spools, the first only with three.
     full = [x + RIGHT in centers for x in POSTS]
-    reach = [RIGHT + half_width + CAP_PAST if spool_there else 0.0 for spool_there in full]
+    # The bare bar looks as long on the right as on the left. A right spool stands further off; the tip of the bar past
+    # its hub belongs to its stack, so it goes when the spool does.
+    reach = [LEFT + half_width + POST_HIDES if spool_there else 0.0 for spool_there in full]
     x0, x1 = POSTS[0] - BEAM_PAST, POSTS[1] + BEAM_PAST
     sc.poly([(x0 - 0.03, 0.0, 0), (x1 + 0.04, 0.0, 0), (x1 + 0.04, BEAM_D + 0.05, 0), (x0 - 0.03, BEAM_D + 0.05, 0)], "#000", 0.45, blur=True)
     _box(sc, x0, x1, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
     # Posts and bars stand behind the spools, which overlap them.
     for x, right, spool_there in zip(POSTS, reach, full):
         # The bar goes through the post: draw it first, so the post covers its middle.
-        kit.roller(sc, x - LEFT - half_width, x + right, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, right_flange=spool_there, solid=True)
+        kit.roller(sc, x - LEFT - half_width, x + right, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=True, right_flange=spool_there, solid=True)
         _post(sc, x, detail)
     for lane, (xc, col) in enumerate(zip(centers, colors)):
         spool.draw_spool(sc, (xc, SPOOL_Y, SPOOL_Z), SPOOL_R, col, c, lane, detail=detail)
+        if lane % 2:
+            _bar(sc, xc + half_width, xc + half_width + CAP_PAST, capped=True)
     # In front of the spools: each bar runs from the left spool's hub into the post, and the post stands before it.
-    # A right spool's bar comes out of its hub again to the cap.
     sc.layer = "front"
-    for x, right, spool_there in zip(POSTS, reach, full):
+    for x in POSTS:
         _bar(sc, x - LEFT + half_width, x - POST_HALF * 0.5)
         _post(sc, x, detail)
         _arm(sc, x)
-        if spool_there:
-            _bar(sc, x + RIGHT + half_width, x + right, capped=True)
 
 
 _BODY_RGB, _SHADOW_RGB = int(PLASTIC[1:], 16), int(SHADOW[1:], 16)
-UNIT = UnitDef("kx_holder", 4, draw_art, feeder.tray_strip(_BODY_RGB, _SHADOW_RGB), lane_variants=LANE_COUNTS)
+UNIT = UnitDef("kx_holder", 4, draw_art, feeder.tray_strip(_BODY_RGB, _SHADOW_RGB), lane_variants=LANE_COUNTS,
+               bare_empty_bays=True)
 # The four inlets merge inside the toolhead the spools feed.
 UNIT.tray.combiner = "internal"

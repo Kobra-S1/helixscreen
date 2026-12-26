@@ -489,7 +489,7 @@ def _rounded(value):
 
 def _geometry_rows(unit):
     """(lanes, aspect, drawn box, bottom edge, ArtLaneGeom initialisers, silhouettes, lane order,
-    whether every spool turns) per baked lane count."""
+    whether every spool turns, whether an empty bay draws no reel) per baked lane count."""
     rows = []
     for _, lanes in art_dirs(unit, "."):
         scene = kit.Scene(kit.ART_CAMERA)
@@ -513,7 +513,7 @@ def _geometry_rows(unit):
         lane_rows = [lane_row(g) for g in geometry]
         rows.append((lanes, vw / vh, art_drawn_box(scene), art_bottom_edge(scene, geometry), lane_rows,
                      scene.stacks_hold_more_than_spools(), scene.lane_order(),
-                     scene.spools_turn()))
+                     scene.spools_turn(), unit.bare_empty_bays))
     return rows
 
 
@@ -597,7 +597,7 @@ def generate_shell_table(units):
     for unit in units:
         if unit.tray is None:
             continue
-        for lanes, aspect, drawn, edge, lane_rows, silhouettes, order, spins in _geometry_rows(unit):
+        for lanes, aspect, drawn, edge, lane_rows, silhouettes, order, spins, bare in _geometry_rows(unit):
             name = f"k_{unit.id}_{lanes}_lanes"
             out.append(f"constexpr ArtLaneGeom {name}[] = {{{', '.join(lane_rows)}}};")
             box = ", ".join(f"{v:.5f}f" for v in drawn)
@@ -607,6 +607,7 @@ def generate_shell_table(units):
                 ("true" if spins else "false", "false"),
                 ("true" if silhouettes else "false", "false"),
                 ("{" + ", ".join(str(lane) for lane in order) + "}", "{" + ", ".join(str(i) for i in range(lanes)) + "}"),
+                ("true" if bare else "false", "false"),
             ])
             geoms.append(f'    {{"{unit.id}", {lanes}, {aspect:.5f}f, {{{box}}}, {{{foot}}}, {name}{tail}}},')
     out += ["", "const UnitShell kShells[] = {"] + rows + ["};", "", "const UnitArtGeom kArtGeoms[] = {"] + geoms + ["};", "} // namespace", ""]

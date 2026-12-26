@@ -5,6 +5,7 @@
 // direct inlets show as one more unit, numbered before the ACE slots so that a
 // slot's number is its tool's.
 
+#include "ui_unit_art.h"
 
 #include "../test_helpers/mock_printer.h"
 #include "ams_backend_ace.h"
@@ -301,4 +302,32 @@ TEST_CASE_METHOD(SharedMode, "Kobra X direct spools are drawn on the machine's h
     CHECK(drawing(direct, 0) == "kx_holder");
 
     CHECK(PrinterDetector::get_toolhead_style("Anycubic Kobra X") == "anycubic_kobra_x");
+}
+
+TEST_CASE_METHOD(SharedMode, "An empty Kobra X holder draws no spool, an empty ACE bay its reel",
+                 "[ams][ace][kx][unit-art]") {
+    start();
+    helix::ui::register_unit_art_widget();
+    lv_obj_t* art = helix::ui::unit_art_create(test_screen(), helix::ui::UnitArtTier::Full);
+    lv_obj_set_size(art, 320, 270);
+    auto info = ace.get_system_info();
+    const auto reel_shown = [&](int unit) {
+        helix::ui::unit_art_set_unit(art, info, unit);
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+        lv_obj_t* reel = lv_obj_find_by_name(art, "lane0_body");
+        REQUIRE(reel != nullptr);
+        return !lv_obj_has_flag(reel, LV_OBJ_FLAG_HIDDEN);
+    };
+    const auto empty = [&](int slot) {
+        *info.get_slot_global(slot) = SlotInfo{};
+        info.get_slot_global(slot)->status = SlotStatus::EMPTY;
+    };
+
+    CHECK(reel_shown(kToolheadUnit));
+    empty(kFirstDirect);
+    CHECK_FALSE(reel_shown(kToolheadUnit));
+
+    empty(kFirstAce);
+    CHECK(reel_shown(0));
+    lv_obj_delete(art);
 }

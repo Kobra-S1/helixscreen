@@ -297,7 +297,7 @@ void apply_lane_colors(LaneImages& lane) {
     }
     // A bay with no spool draws none: its spool, filament and shading all go.
     if (lane.body)
-        set_lane_visible(lane.body, !lane.mark.absent);
+        set_lane_visible(lane.body, !lane.mark.absent && !lane.no_reel);
     set_lane_visible(lane.color, lane.filled && !lane.mark.absent);
     if (lane.checks)
         set_lane_visible(lane.checks, lane.filled && lane.translucent && lane.checks_buf &&
@@ -1098,6 +1098,7 @@ void show_shell(lv_obj_t* art, ArtData* data, const tray::UnitShell* shell,
         key = (key ^ static_cast<uint64_t>(data->lanes[i].mask_pct)) * kFnvPrime;
         key = (key ^ (lane.translucent ? 0x5bd1e995ull : 0ull)) * kFnvPrime;
         data->lanes[i].filled = lane.filled;
+        data->lanes[i].no_reel = !lane.filled && data->geom && data->geom->bare_empty;
         data->lanes[i].translucent = lane.translucent;
         if (lane.filled)
             data->lanes[i].filament = lv_color_hex(lane.color);

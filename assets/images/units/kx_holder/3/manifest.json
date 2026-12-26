@@ -12,6 +12,7 @@
           "shade": "full_lane0_shade.png",
           "body": "full_lane0_body.png",
           "glow": "full_lane0_glow.png",
+          "silhouette": "full_lane0_silhouette.png",
           "face": "full_lane0_face.png",
           "far_face": "full_lane0_far_face.png"
         },
@@ -20,6 +21,7 @@
           "shade": "full_lane1_shade.png",
           "body": "full_lane1_body.png",
           "glow": "full_lane1_glow.png",
+          "silhouette": "full_lane1_silhouette.png",
           "face": "full_lane1_face.png",
           "far_face": "full_lane1_far_face.png"
         },
@@ -28,6 +30,7 @@
           "shade": "full_lane2_shade.png",
           "body": "full_lane2_body.png",
           "glow": "full_lane2_glow.png",
+          "silhouette": "full_lane2_silhouette.png",
           "face": "full_lane2_face.png",
           "far_face": "full_lane2_far_face.png"
         }

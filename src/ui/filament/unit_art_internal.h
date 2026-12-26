@@ -39,6 +39,7 @@ struct LaneImages {
     lv_color_t filament = {}; ///< the live filament color the tint takes
     bool filled = false;      ///< the lane holds filament, so its tint and shading show
     bool translucent = false; ///< the filament is clear or see-through
+    bool no_reel = false;     ///< empty, in a drawing that then shows no reel
     UnitArtLaneMark mark;
 };
 
