@@ -201,6 +201,9 @@ struct UnitArtGeom {
     /// The lanes in the order the drawing paints their stacks, back to front; the runtime
     /// composes them in this order. Unset (all zero) means the lanes' own numbering.
     uint8_t order[kMaxArtLanes] = {};
+    /// It draws a see-through spool that is no lane (`echo*` layers), for the widget to color
+    /// like the spool loaded from outside the unit.
+    bool echo = false;
 
     /// The lane painted at position @p pos of the back-to-front order.
     [[nodiscard]] int lane_at(int pos) const {

@@ -89,6 +89,7 @@ struct ArtData {
     const char* built_id = nullptr;
     int built_lanes = 0;
     std::vector<LaneImages> lanes;
+    lv_obj_t* echo = nullptr;   // WIDGET_PTR_OK: child of this widget; the echo spool's tint
     lv_obj_t* layers = nullptr; // WIDGET_PTR_OK: child of this widget, gone with it
     lv_obj_t* flat = nullptr;   // WIDGET_PTR_OK: child of this widget, gone with it
     lv_draw_buf_t* flat_buf = nullptr;

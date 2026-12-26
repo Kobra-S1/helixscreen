@@ -160,6 +160,7 @@ void unit_art_detail::build_layers(lv_obj_t* art, ArtData* data, const tray::Uni
     helix::ui::safe_clean_children(art);
     data->flat_key = 0;
     data->front = nullptr;
+    data->echo = nullptr;
     data->glow = nullptr;
     data->glow_key = 0;
     data->press = nullptr;
@@ -239,6 +240,12 @@ void unit_art_detail::build_layers(lv_obj_t* art, ArtData* data, const tray::Uni
     }
     data->front =
         add_depth_layer(data, data->layers, art_stem, regions, UnitArtDepth::Front, "front");
+    if (data->geom && data->geom->echo) {
+        // Over the front layer: nothing stands before it.
+        lv_obj_set_name(add_layer(data, data->layers, base + "_echo_body.png"), "echo_body");
+        data->echo = add_tint_layer(data, data->layers, base + "_echo.png", "echo_tint");
+        lv_obj_set_name(add_layer(data, data->layers, base + "_echo_shade.png"), "echo_shade");
+    }
     if (data->geom && data->tier == UnitArtTier::Full) {
         // A faulted sensor shows over everything it is drawn in.
         lv_obj_t* faults = lv_obj_create(data->layers);
@@ -267,6 +274,7 @@ constexpr lv_opa_t kGhostAlpha = 110;     ///< how opaque a ghost spool is drawn
 constexpr lv_opa_t kGhostGray = 70;       ///< how much of its color a ghost keeps against gray
 constexpr lv_opa_t kSensorFaultOpa = 225; ///< how strongly a faulted sensor's region reddens
 constexpr lv_opa_t kSensorSeenOpa = 110;  ///< the subtle tint of a sensor that sees filament
+constexpr uint32_t kEchoEmpty = 0x8F9193; ///< the echo spool with no filament to show
 
 /// Color a lane's stack. A lane with no silhouette of its own dims by fading each layer of its
 /// stack toward the card, which over an opaque pixel is the card laid over it at kDimOpa.
@@ -1076,7 +1084,8 @@ void fit_to_parent(lv_obj_t* art, ArtData* data) {
 /// its colors changed. A widget that fits its drawing sizes itself first, so it renders once, at
 /// the size it is seen at.
 void show_shell(lv_obj_t* art, ArtData* data, const tray::UnitShell* shell,
-                const std::vector<UnitArtLane>& lanes, const std::vector<UnitColorLayer>& regions) {
+                const std::vector<UnitArtLane>& lanes, const std::vector<UnitColorLayer>& regions,
+                std::optional<uint32_t> echo = std::nullopt) {
     const int lane_count = static_cast<int>(lanes.size());
     const uint64_t colors_key = unit_color_layers_key(regions);
     if (data->built_id != shell->id || data->built_lanes != lane_count ||
@@ -1106,6 +1115,12 @@ void show_shell(lv_obj_t* art, ArtData* data, const tray::UnitShell* shell,
     }
     data->mask_w = w;
     data->mask_h = h;
+    if (data->echo) {
+        const uint32_t color = echo.value_or(kEchoEmpty);
+        // DECLARATIVE_OK: per-widget live data, as a lane's tint.
+        lv_obj_set_style_image_recolor(data->echo, lv_color_hex(color), LV_PART_MAIN);
+        key = (key ^ color) * kFnvPrime;
+    }
     key = (key ^ colors_key) * kFnvPrime;
     data->lane_key = key;
     flatten(art, data, key ^ marks_key(data));
@@ -1178,6 +1193,18 @@ std::vector<UnitArtLane> dryer_drawn_lanes(const standalone_dryer::SpoolPosition
     return lanes;
 }
 
+std::optional<uint32_t> unit_art_echo_color(const AmsSystemInfo& info, int unit_index) {
+    if (!info.filament_loaded || unit_index < 0 ||
+        unit_index >= static_cast<int>(info.units.size()))
+        return std::nullopt;
+    const AmsUnit& unit = info.units[static_cast<size_t>(unit_index)];
+    const int local = info.current_slot - unit.first_slot_global_index;
+    if (local >= 0 && local < unit.slot_count)
+        return std::nullopt;
+    const SlotInfo* slot = info.get_slot_global(info.current_slot);
+    return slot ? std::optional<uint32_t>(slot->color_rgb) : std::nullopt;
+}
+
 void unit_art_set_unit(lv_obj_t* art, const AmsSystemInfo& info, int unit_index, bool has_dryer,
                        UnitArtScope scope) {
     ArtData* data = art ? data_of(art) : nullptr;
@@ -1191,7 +1218,8 @@ void unit_art_set_unit(lv_obj_t* art, const AmsSystemInfo& info, int unit_index,
     const tray::UnitShell* shell = drawn.shell;
     const AmsUnit& unit = info.units[static_cast<size_t>(unit_index)];
     show_shell(art, data, shell, art_lanes(info, drawn.unit_indices),
-               unit_color_layers(shell->color_regions, unit_art_colors(unit)));
+               unit_color_layers(shell->color_regions, unit_art_colors(unit)),
+               unit_art_echo_color(info, unit_index));
 
     if (data->track) {
         const int gate = info.current_slot - unit.first_slot_global_index;

@@ -5,6 +5,7 @@
 // direct inlets show as one more unit, numbered before the ACE slots so that a
 // slot's number is its tool's.
 
+#include "ui_unit_art.h"
 
 #include "../test_helpers/mock_printer.h"
 #include "ams_backend_ace.h"
@@ -301,4 +302,56 @@ TEST_CASE_METHOD(SharedMode, "Kobra X direct spools are drawn on the machine's h
     CHECK(drawing(direct, 0) == "kx_holder");
 
     CHECK(PrinterDetector::get_toolhead_style("Anycubic Kobra X") == "anycubic_kobra_x");
+}
+
+TEST_CASE_METHOD(SharedMode, "The unused holder echoes the loaded ACE spool",
+                 "[ams][ace][kx][unit-art]") {
+    start();
+    update({{"ace_instance_1", make_acepro_second_unit_object()}});
+    const auto idle = ace.get_system_info();
+    CHECK_FALSE(helix::ui::unit_art_echo_color(idle, kToolheadUnit).has_value());
+
+    auto loaded = idle;
+    loaded.filament_loaded = true;
+    loaded.current_slot = kFirstAce + 5;
+    CHECK(helix::ui::unit_art_echo_color(loaded, kToolheadUnit) ==
+          loaded.get_slot_global(kFirstAce + 5)->color_rgb);
+
+    // A direct spool in the toolhead leaves the fourth inlet empty.
+    loaded.current_slot = kFirstDirect + 1;
+    CHECK_FALSE(helix::ui::unit_art_echo_color(loaded, kToolheadUnit).has_value());
+
+    // Only the three-spool drawing has the echo.
+    const auto* three = helix::ui::tray::unit_art_geometry("kx_holder", 3);
+    const auto* four = helix::ui::tray::unit_art_geometry("kx_holder", 4);
+    REQUIRE((three != nullptr && four != nullptr));
+    CHECK(three->echo);
+    CHECK_FALSE(four->echo);
+}
+
+TEST_CASE_METHOD(SharedMode, "The echo spool takes the loaded color and goes grey on unload",
+                 "[ams][ace][kx][unit-art]") {
+    start();
+    helix::ui::register_unit_art_widget();
+    lv_obj_t* art = helix::ui::unit_art_create(test_screen(), helix::ui::UnitArtTier::Full);
+    lv_obj_set_size(art, 320, 270);
+    auto info = ace.get_system_info();
+    const auto tint = [&] {
+        helix::ui::unit_art_set_unit(art, info, kToolheadUnit);
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+        lv_obj_t* echo = lv_obj_find_by_name(art, "echo_tint");
+        REQUIRE(echo != nullptr);
+        return lv_color_to_u32(lv_obj_get_style_image_recolor(echo, LV_PART_MAIN)) & 0xFFFFFF;
+    };
+    const uint32_t empty = tint();
+
+    info.filament_loaded = true;
+    info.current_slot = kFirstAce;
+    info.get_slot_global(kFirstAce)->color_rgb = 0x3FAE3A;
+    CHECK(tint() == 0x3FAE3A);
+
+    info.filament_loaded = false;
+    info.current_slot = -1;
+    CHECK(tint() == empty);
+    lv_obj_delete(art);
 }

@@ -50,6 +50,9 @@ Its list index is the ACE unit count, `(tool_count - ace_tool_offset) / 4`, and 
 numbering skips the direct slots from the first frame, so no number depends on which unit
 reports first.
 
+Its drawing is the machine's spool holder. The fourth position, fed by the ACE, is see-through
+and takes the colour of the loaded ACE spool (`unit_art_echo_color`); it is no slot.
+
 - A loaded direct spool (`kx_filament.slots[].loaded`) outranks ACEPRO's `current_index`.
 - A busy tool changer reads as an operation under way.
 - A direct slot is edited with `KX_SET_SLOT` and keeps no HelixScreen record.

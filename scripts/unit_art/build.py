@@ -438,6 +438,12 @@ def _bake_layers(unit_id, draw, target, lane_count, render, has_carriage):
                             render(scene.lane_face_svg(lane, width, far), width, target / names[key])
             lanes.append(names)
         manifest["tiers"][tier] = {"width": width, "back": back, "front": front, "lanes": lanes}
+        if scene.echo_items():
+            echo = {"body": f"{tier}_echo_body.png", "color": f"{tier}_echo.png", "shade": f"{tier}_echo_shade.png"}
+            render(scene.echo_body_svg(width), width, target / echo["body"])
+            render(scene.echo_color_svg(width), width, target / echo["color"])
+            render(scene.echo_shade_svg(width), width, target / echo["shade"])
+            manifest["tiers"][tier]["echo"] = echo
         # A printed unit's color regions: <tier>_<depth>_<region>.png and its _shade.png. Masks a
         # drawing no longer bakes go, so none is left behind for a region it dropped.
         for depth in kit.UNIT_COLOR_DEPTHS:
@@ -489,7 +495,7 @@ def _rounded(value):
 
 def _geometry_rows(unit):
     """(lanes, aspect, drawn box, bottom edge, ArtLaneGeom initialisers, silhouettes, lane order,
-    whether every spool turns) per baked lane count."""
+    whether every spool turns, whether it has an echo) per baked lane count."""
     rows = []
     for _, lanes in art_dirs(unit, "."):
         scene = kit.Scene(kit.ART_CAMERA)
@@ -513,7 +519,7 @@ def _geometry_rows(unit):
         lane_rows = [lane_row(g) for g in geometry]
         rows.append((lanes, vw / vh, art_drawn_box(scene), art_bottom_edge(scene, geometry), lane_rows,
                      scene.stacks_hold_more_than_spools(), scene.lane_order(),
-                     scene.spools_turn()))
+                     scene.spools_turn(), bool(scene.echo_items())))
     return rows
 
 
@@ -597,7 +603,7 @@ def generate_shell_table(units):
     for unit in units:
         if unit.tray is None:
             continue
-        for lanes, aspect, drawn, edge, lane_rows, silhouettes, order, spins in _geometry_rows(unit):
+        for lanes, aspect, drawn, edge, lane_rows, silhouettes, order, spins, echo in _geometry_rows(unit):
             name = f"k_{unit.id}_{lanes}_lanes"
             out.append(f"constexpr ArtLaneGeom {name}[] = {{{', '.join(lane_rows)}}};")
             box = ", ".join(f"{v:.5f}f" for v in drawn)
@@ -607,6 +613,7 @@ def generate_shell_table(units):
                 ("true" if spins else "false", "false"),
                 ("true" if silhouettes else "false", "false"),
                 ("{" + ", ".join(str(lane) for lane in order) + "}", "{" + ", ".join(str(i) for i in range(lanes)) + "}"),
+                ("true" if echo else "false", "false"),
             ])
             geoms.append(f'    {{"{unit.id}", {lanes}, {aspect:.5f}f, {{{box}}}, {{{foot}}}, {name}{tail}}},')
     out += ["", "const UnitShell kShells[] = {"] + rows + ["};", "", "const UnitArtGeom kArtGeoms[] = {"] + geoms + ["};", "} // namespace", ""]
@@ -882,6 +889,15 @@ def contact_sheet(out_dir, sheet_path):
                         f'<image x="{x + ox}" y="{y + 10}" width="{w}" height="{h}" preserveAspectRatio="xMidYMin" href="{_png_uri(root / names["shade"])}"/>'
                     )
                 cells.append(f'<image x="{x + ox}" y="{y + 10}" width="{w}" height="{h}" preserveAspectRatio="xMidYMin" href="{_png_uri(root / t["front"])}"/>')
+                if "echo" in t:
+                    e, mask_id = t["echo"], f"e{bg[1:]}{m['id']}{m['lanes']}{tier}"
+                    box = f'x="{x + ox}" y="{y + 10}" width="{w}" height="{h}" preserveAspectRatio="xMidYMin"'
+                    cells.append(
+                        f'<image {box} href="{_png_uri(root / e["body"])}"/>'
+                        f'<mask id="{mask_id}" style="mask-type:alpha"><image {box} href="{_png_uri(root / e["color"])}"/></mask>'
+                        f'<rect x="{x + ox}" y="{y + 10}" width="{w}" height="{h}" fill="{SAMPLE[4]}" mask="url(#{mask_id})"/>'
+                        f'<image {box} href="{_png_uri(root / e["shade"])}"/>'
+                    )
                 if "carriage" in t:
                     cells.append(f'<image x="{x + ox}" y="{y + 10}" width="{w}" height="{h}" preserveAspectRatio="xMidYMin" href="{_png_uri(root / t["carriage"])}"/>')
             x += x_step

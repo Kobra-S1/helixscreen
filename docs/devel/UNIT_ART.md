@@ -47,6 +47,7 @@ Each unit bakes at two tiers: `full` (320 px wide) and `thumb` (40 px wide, bold
 | `lane<N>` | White alpha mask of lane N's filament region, tinted at runtime with the lane's colour |
 | `lane<N>_shade` | The shading drawn over that tint, so the colour reads as a rounded spool |
 | `front` | Everything in front of the spools (`scene.layer = "front"`) |
+| `echo_body`, `echo`, `echo_shade` | A see-through spool that is no lane (`Scene.echo`), laid over `front`: its body, its filament mask and that filament's shading, all faded. `unit_art_echo_color` tints it like the spool loaded from outside the unit, grey while there is none. The Kobra X holder's three-spool drawing has one |
 | `lane<N>_face`, `lane<N>_far_face` | Full tier: lane N's near flange and hub, and its far flange, without their vents; the near one cut by the lane stacks in front of it, the far one also by its own core and near flange (its filament covers it at runtime, by the fill drawn) |
 | `vents`, `vents_lit`, `far_vents` | Full tier, once per drawing: a flange's vents alone, centered on the flange; `vents_lit` is the filament seen through the near ones, drawn white for tinting. The far flange's inner face carries the same vents, open to the dark behind the spool |
 | carriage | For a unit with a sliding selector: the moving part, baked at gate 0 and shifted per gate |

@@ -3,7 +3,8 @@
 on either side, and a round stem rising above them to a guide bar with a tube fitting at each end.
 
 Proportions are read off Anycubic's product photo and photos of the machine. Three spools is the printer with its
-fourth inlet fed by an ACE: the second post then carries one.
+fourth inlet fed by an ACE: the second post then carries one,
+and its other holder is drawn as the see-through echo of the spool that feeds that inlet.
 """
 import math
 from pathlib import Path
@@ -21,14 +22,17 @@ BEAM_H, BEAM_D, BEAM_PAST = 0.075, 0.28, 0.13
 # The posts stand on the middle of the beam.
 SPOOL_Y = BEAM_D / 2 - 0.02
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
-# The bar the spools turn on ends in a cap just past the spool's hub; the side without a spool stops shorter.
-AXLE_R, CAP_PAST, BARE = 0.036, 0.022, 0.27
+# The bar the spools turn on ends in a cap just past the spool's hub.
+AXLE_R, CAP_PAST = 0.036, 0.022
 POST_HALF, STEM_R, POST_D = 0.045, 0.019, 0.05
 # The guide bar reaches over both spools of its post.
 GUIDE_HALF, GUIDE_H = 0.15, 0.036
 GUIDE_Z = SPOOL_Z + SPOOL_R + 0.09
 # The arm leans from the post's front face toward the viewer, the guide bar standing this far ahead of it.
 LEAN = 0.11
+# The holder of the inlet an ACE feeds takes no spool: it is drawn see-through, with an echo of the spool loaded from
+# the ACE, grey while there is none.
+GHOST, GHOST_SPOOL = 0.45, "#8f9193"
 PLASTIC, SHADOW, METAL, FITTING, TUBE = "#d3d4d6", "#8f9193", "#bfc2c6", "#a9adb2", "#f4f5f4"
 _REPO = Path(__file__).resolve().parents[3]
 
@@ -93,6 +97,15 @@ def _centers(lanes):
     return [x + side for x in POSTS for side in (-LEFT, RIGHT)][:lanes]
 
 
+def _unused_holder(sc, x, half_width, c, detail):
+    """The right-hand holder of a post whose inlet an ACE feeds, see-through."""
+    with sc.echo(GHOST):
+        # From the post's face, which the echo, laid over the front layer, must not cover.
+        _bar(sc, x + POST_HALF, x + RIGHT - half_width)
+        spool.draw_spool(sc, (x + RIGHT, SPOOL_Y, SPOOL_Z), SPOOL_R, GHOST_SPOOL, c, kit.ECHO, detail=detail)
+        _bar(sc, x + RIGHT + half_width, x + RIGHT + half_width + CAP_PAST, capped=True)
+
+
 def draw_art(sc, colors, tier):
     detail = tier == "full"
     c = spool.spool_constants(_REPO)
@@ -100,14 +113,14 @@ def draw_art(sc, colors, tier):
     centers = _centers(len(colors))
     # Which posts carry a spool on their right: all of them with four spools, the first only with three.
     full = [x + RIGHT in centers for x in POSTS]
-    reach = [RIGHT + half_width + CAP_PAST if spool_there else BARE for spool_there in full]
+    reach = [RIGHT + half_width + CAP_PAST if spool_there else 0.0 for spool_there in full]
     x0, x1 = POSTS[0] - BEAM_PAST, POSTS[1] + BEAM_PAST
     sc.poly([(x0 - 0.03, 0.0, 0), (x1 + 0.04, 0.0, 0), (x1 + 0.04, BEAM_D + 0.05, 0), (x0 - 0.03, BEAM_D + 0.05, 0)], "#000", 0.45, blur=True)
     _box(sc, x0, x1, 0.0, BEAM_D, 0.0, BEAM_H, METAL)
     # Posts and bars stand behind the spools, which overlap them.
-    for x, right in zip(POSTS, reach):
+    for x, right, spool_there in zip(POSTS, reach, full):
         # The bar goes through the post: draw it first, so the post covers its middle.
-        kit.roller(sc, x - LEFT - half_width, x + right, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, right_flange=True, solid=True)
+        kit.roller(sc, x - LEFT - half_width, x + right, SPOOL_Y, SPOOL_Z, AXLE_R, PLASTIC, PLASTIC, flange_k=1.35, left_flange=False, right_flange=spool_there, solid=True)
         _post(sc, x, detail)
     for lane, (xc, col) in enumerate(zip(centers, colors)):
         spool.draw_spool(sc, (xc, SPOOL_Y, SPOOL_Z), SPOOL_R, col, c, lane, detail=detail)
@@ -115,6 +128,8 @@ def draw_art(sc, colors, tier):
     # A right spool's bar comes out of its hub again to the cap.
     sc.layer = "front"
     for x, right, spool_there in zip(POSTS, reach, full):
+        if not spool_there:
+            _unused_holder(sc, x, half_width, c, detail)
         _bar(sc, x - LEFT + half_width, x - POST_HALF * 0.5)
         _post(sc, x, detail)
         _arm(sc, x, detail)
