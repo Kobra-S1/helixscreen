@@ -3,8 +3,7 @@
 on either side, and a round stem rising above them to a guide bar with a tube fitting at each end.
 
 Proportions are read off Anycubic's product photo and photos of the machine. Three spools is the printer with its
-fourth inlet fed by an ACE: the second post then carries one,
-and its other holder is drawn as the see-through echo of the spool that feeds that inlet.
+fourth inlet fed by an ACE: the second post then carries one.
 """
 import math
 from pathlib import Path
@@ -22,7 +21,7 @@ BEAM_H, BEAM_D, BEAM_PAST = 0.075, 0.28, 0.13
 # The posts stand on the middle of the beam.
 SPOOL_Y = BEAM_D / 2 - 0.02
 SPOOL_Z = BEAM_H + SPOOL_R + 0.09
-# The bar the spools turn on ends in a cap just past the spool's hub.
+# The bar the spools turn on ends in a cap just past the spool's hub; a side without a spool has no bar.
 AXLE_R, CAP_PAST = 0.036, 0.022
 POST_HALF, STEM_R, POST_D = 0.045, 0.019, 0.05
 # The guide bar reaches over both spools of its post.
@@ -30,10 +29,7 @@ GUIDE_HALF, GUIDE_H = 0.15, 0.036
 GUIDE_Z = SPOOL_Z + SPOOL_R + 0.09
 # The arm leans from the post's front face toward the viewer, the guide bar standing this far ahead of it.
 LEAN = 0.11
-# The holder of the inlet an ACE feeds takes no spool: it is drawn see-through, with an echo of the spool loaded from
-# the ACE, grey while there is none.
-GHOST, GHOST_SPOOL = 0.45, "#8f9193"
-PLASTIC, SHADOW, METAL, FITTING, TUBE = "#d3d4d6", "#8f9193", "#bfc2c6", "#a9adb2", "#f4f5f4"
+PLASTIC, SHADOW, METAL, FITTING, COLLET = "#d3d4d6", "#8f9193", "#bfc2c6", "#a9adb2", "#f4f5f4"
 _REPO = Path(__file__).resolve().parents[3]
 
 
@@ -55,8 +51,8 @@ def _post(sc, x, detail):
         sc.poly(kit.rrect_front(x - 0.012, x + 0.012, BEAM_H + 0.035, BEAM_H + 0.13, 0.012, y0 - 0.001), SHADOW)
 
 
-def _fitting(sc, x, y, z, detail):
-    """A push fitting out of the guide bar's front face at y, angled up and forward, its tube leaving the same way."""
+def _fitting(sc, x, y, z):
+    """A push fitting out of the guide bar's front face at y, angled up and forward."""
     def at(t):
         return (x, y - 0.83 * t, z + 0.56 * t)
 
@@ -68,12 +64,10 @@ def _fitting(sc, x, y, z, detail):
 
     for k in range(9):
         sc.poly(ring(0.005 * k, 0.019), FITTING)
-    sc.poly(ring(0.043, 0.015), TUBE)
-    if detail:
-        sc.line([at(0.043), at(0.085), (x, y - 0.1, z + 0.05)], TUBE, 0.015)
+    sc.poly(ring(0.043, 0.015), COLLET)
 
 
-def _arm(sc, x, detail):
+def _arm(sc, x):
     """The round stem, leaning forward from the post, and the guide bar with its two fittings."""
     foot_y, top_y = SPOOL_Y + 0.02, SPOOL_Y + 0.02 - LEAN
 
@@ -90,20 +84,11 @@ def _arm(sc, x, detail):
             sc.poly([low[i], low[(i + 1) % 14], high[(i + 1) % 14], high[i]], color)
     _box(sc, x - GUIDE_HALF, x + GUIDE_HALF, top_y - POST_D / 2, top_y + POST_D / 2, GUIDE_Z, GUIDE_Z + GUIDE_H, PLASTIC)
     for side in (-1, 1):
-        _fitting(sc, x + side * (GUIDE_HALF - 0.026), top_y - POST_D / 2, GUIDE_Z + GUIDE_H / 2, detail)
+        _fitting(sc, x + side * (GUIDE_HALF - 0.026), top_y - POST_D / 2, GUIDE_Z + GUIDE_H / 2)
 
 
 def _centers(lanes):
     return [x + side for x in POSTS for side in (-LEFT, RIGHT)][:lanes]
-
-
-def _unused_holder(sc, x, half_width, c, detail):
-    """The right-hand holder of a post whose inlet an ACE feeds, see-through."""
-    with sc.echo(GHOST):
-        # From the post's face, which the echo, laid over the front layer, must not cover.
-        _bar(sc, x + POST_HALF, x + RIGHT - half_width)
-        spool.draw_spool(sc, (x + RIGHT, SPOOL_Y, SPOOL_Z), SPOOL_R, GHOST_SPOOL, c, kit.ECHO, detail=detail)
-        _bar(sc, x + RIGHT + half_width, x + RIGHT + half_width + CAP_PAST, capped=True)
 
 
 def draw_art(sc, colors, tier):
@@ -128,11 +113,9 @@ def draw_art(sc, colors, tier):
     # A right spool's bar comes out of its hub again to the cap.
     sc.layer = "front"
     for x, right, spool_there in zip(POSTS, reach, full):
-        if not spool_there:
-            _unused_holder(sc, x, half_width, c, detail)
         _bar(sc, x - LEFT + half_width, x - POST_HALF * 0.5)
         _post(sc, x, detail)
-        _arm(sc, x, detail)
+        _arm(sc, x)
         if spool_there:
             _bar(sc, x + RIGHT + half_width, x + right, capped=True)
 

@@ -4,7 +4,7 @@ import math
 import re
 from pathlib import Path
 
-from .kit import ECHO, dot, scale, shade, shift
+from .kit import dot, scale, shade, shift
 
 _SOURCES = {
     "flange_lift": ("src/ui/filament/ui_spool_canvas.cpp", "kFlangeLift"),
@@ -78,8 +78,7 @@ def draw_spool(scene, center, radius, color, c, lane, detail=True, stripes=11):
     scene.spool_radius = radius
     # Every item drawn from here to the end belongs to this lane's spool.
     target = getattr(scene, "scene", scene)
-    # The echo's spool is no lane: it has no stack and no geometry.
-    target.current_spool = None if lane == ECHO else lane
+    target.current_spool = lane
     xc, yc, zc = center
     cam = scene.camera
     R = radius
@@ -89,7 +88,7 @@ def draw_spool(scene, center, radius, color, c, lane, detail=True, stripes=11):
     r = R * 0.93
     x_near, x_far = xc + w, xc - w
     lift, drop = c["flange_lift"], c["flange_drop"]
-    if lane is not None and lane != ECHO:
+    if lane is not None:
         scene.spools[lane] = {"far": (x_far, yc, zc), "near": (x_near, yc, zc), "radius": R, "wound": r, "core": hub}
     scene.poly(
         _circle(x_far, yc, zc, R),

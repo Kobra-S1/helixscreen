@@ -19,7 +19,6 @@
 
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,10 +107,6 @@ bool unit_art_drawing_available(const std::string& drawing_id);
 
 /// How many spools the drawing named @p drawing_id holds, or 0 when it has no art.
 int unit_art_drawing_bays(const std::string& drawing_id);
-
-/// The color of the spool loaded from outside unit @p unit_index, which a drawing with an echo
-/// spool shows; none while nothing is loaded or the unit's own lane is.
-std::optional<uint32_t> unit_art_echo_color(const AmsSystemInfo& info, int unit_index);
 
 void register_unit_art_widget();
 lv_obj_t* unit_art_create(lv_obj_t* parent, UnitArtTier tier);

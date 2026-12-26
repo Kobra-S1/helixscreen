@@ -120,7 +120,7 @@ void AmsBackendAce::kx_rebuild_unit_locked() {
     }
     AmsUnit& unit = unit_locked(ace_units);
     kx_unit_ = ace_units;
-    unit.name = "ACEGEN2";
+    unit.name = "ACE GEN2";
     unit.connected = true;
     unit.topology = PathTopology::HUB;
     unit.has_hub_sensor = false;

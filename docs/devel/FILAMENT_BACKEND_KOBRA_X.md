@@ -43,15 +43,12 @@ change goes through the tool changer, which turns the turret: load `T<n>`, unloa
 cancel `KX_CHANGE_TOOL TOOL=-1`.
 
 In shared mode (`inlet_kinds` holds both `direct` and `ace`) the direct inlets are one
-more unit, "ACEGEN2". It is listed after the ACE units, so a unit's position stays its
+more unit, "ACE GEN2". It is listed after the ACE units, so a unit's position stays its
 ACEPRO instance number, but its slots are numbered first: a slot number is its tool number
 (direct T0-T2, ACE from T3). The overview and the home strip draw units in slot-number order.
 Its list index is the ACE unit count, `(tool_count - ace_tool_offset) / 4`, and the ACE
 numbering skips the direct slots from the first frame, so no number depends on which unit
 reports first.
-
-Its drawing is the machine's spool holder. The fourth position, fed by the ACE, is see-through
-and takes the colour of the loaded ACE spool (`unit_art_echo_color`); it is no slot.
 
 - A loaded direct spool (`kx_filament.slots[].loaded`) outranks ACEPRO's `current_index`.
 - A busy tool changer reads as an operation under way.

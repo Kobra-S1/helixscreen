@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Projection, shading and SVG layers shared by every unit drawing."""
-import itertools
 import math
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
@@ -403,8 +402,6 @@ class Item:
     # The color region a printed unit's owner can recolor ("main", "accent", "panels"); None for
     # a part drawn only in its own color.
     region: object = None
-    # Below 1, the item belongs to the echo part (Scene.echo).
-    fade: float = 1.0
 
     def svg(self, fill=None, opacity=None, grow=0.0):
         """grow outlines a filled polygon by that stroke width, so it covers its own edge pixels."""
@@ -483,19 +480,6 @@ _INVERT = (
 _SOFT = '<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="0.025"/></filter>'
 
 
-# The lane name of the echo's filament (Scene.echo).
-ECHO = "echo"
-
-
-def _markup(items):
-    """The items' SVG, each run of equally faded items grouped under one opacity."""
-    parts = []
-    for fade, run in itertools.groupby(items, key=lambda i: i.fade):
-        body = "".join(i.svg() for i in run)
-        parts.append(body if fade >= 1.0 else f'<g opacity="{fade}">{body}</g>')
-    return "".join(parts)
-
-
 class Scene:
     """Ordered drawing, tagged so one drawing bakes into separate layers."""
 
@@ -517,54 +501,6 @@ class Scene:
         self.current_spool = None
         # The color region being drawn (Scene.painted) and the color its items are shaded from.
         self.region = None
-        self.fade = 1.0
-
-    @contextmanager
-    def echo(self, opacity):
-        """Draw the items inside as the echo: a see-through spool that is no lane of the drawing and
-        shows the colour of one held elsewhere. It bakes into its own layers, laid over the front,
-        and is faded as a whole, so its own polygons do not show through each other. Its filament
-        is drawn with lane ECHO."""
-        saved = self.layer, self.fade
-        self.layer, self.fade = "echo", opacity
-        try:
-            yield
-        finally:
-            self.layer, self.fade = saved
-
-    def echo_items(self):
-        return [i for i in self.items if i.layer == "echo"]
-
-    def _echo_cover(self):
-        """A mask of where the echo's filament shows."""
-        body = "".join(
-            i.svg(fill="#fff" if i.lane == ECHO else "#000", opacity=1.0) for i in self.echo_items() if not i.blur
-        )
-        return f'<mask id="cover" maskUnits="userSpaceOnUse" {self._frame()}>{body}</mask>'
-
-    def _faded_svg(self, width, body, extra_defs):
-        fade = self.echo_items()[0].fade
-        return self._wrap(width, f'<g opacity="{fade}">{body}</g>', extra_defs)
-
-    def echo_body_svg(self, width):
-        """The echo without its filament, cut out where the filament shows so the tint laid there
-        is as see-through as the rest."""
-        cut = (
-            f'<mask id="rest" maskUnits="userSpaceOnUse" {self._frame()}><rect {self._frame()} fill="#fff"/>'
-            f'<rect {self._frame()} fill="#000" mask="url(#cover)"/></mask>'
-        )
-        body = "".join(i.svg() for i in self.echo_items() if i.lane is None)
-        return self._faded_svg(width, f'<g mask="url(#rest)">{body}</g>', self._echo_cover() + cut)
-
-    def echo_color_svg(self, width):
-        """White where the echo's filament shows; the runtime recolours it."""
-        return self._faded_svg(width, f'<rect {self._frame()} fill="#fff" mask="url(#cover)"/>', self._echo_cover())
-
-    def echo_shade_svg(self, width):
-        """Black at the echo filament's darkness, laid over its tinted colour."""
-        lit = "".join(i.svg() for i in self.echo_items() if i.lane == ECHO)
-        body = f'<g mask="url(#cover)"><g filter="url(#shade)"><rect {self._frame()} fill="#fff"/>{lit}</g></g>'
-        return self._faded_svg(width, body, self._echo_cover())
 
     @contextmanager
     def painted(self, region):
@@ -606,7 +542,7 @@ class Scene:
         self.items.append(
             Item(
                 [self.camera.project(p) for p in pts3], fill, opacity, stroke, sw, closed, self.layer, lane, tag, blur,
-                self.current_spool, self.region, self.fade,
+                self.current_spool, self.region,
             )
         )
 
@@ -679,11 +615,11 @@ class Scene:
         )
 
     def svg(self, width):
-        return self._wrap(width, _markup(self.items))
+        return self._wrap(width, "".join(i.svg() for i in self.items))
 
     def layers_svg(self, layers, width):
         """Everything drawn in any of layers, filament included."""
-        return self._wrap(width, _markup(i for i in self.items if i.layer in layers))
+        return self._wrap(width, "".join(i.svg() for i in self.items if i.layer in layers))
 
     # A drawing with spools composes back to front, left to right: the back layer, then each
     # lane's stack from the farthest (leftmost) to the nearest, then the front layer.
@@ -722,7 +658,7 @@ class Scene:
         """A shell layer, without any tintable filament; with spools, the back holds only what
         stands behind them."""
         items = self.back_items() if layer == "back" and self.spools else [i for i in self.items if i.layer == layer]
-        return self._wrap(width, _markup(i for i in items if i.lane is None))
+        return self._wrap(width, "".join(i.svg() for i in items if i.lane is None))
 
     def lane_body_svg(self, lane, width):
         """Lane's stack without its tintable filament: flanges, core, and what is drawn with them."""
