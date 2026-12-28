@@ -89,6 +89,28 @@ TEST_CASE("Inventory: a new object is recorded New once", "[inventory]") {
     CHECK(find_item(items, "fan")->state == State::InUse);
 }
 
+TEST_CASE("Inventory: a Kobra X toolhead under an ACE is not missing", "[inventory]") {
+    Inventory inv;
+    inv.set("kobra_x", Stored::Acknowledged);
+    inv.set("ace", Stored::Acknowledged);
+    const auto missing = [&inv](const PrinterDiscovery& hw, const std::string& name) {
+        const auto items = inv.classify(discovered_items(hw), in_use_names(nullptr, hw), hw);
+        const Item* item = find_item(items, name);
+        return item != nullptr && item->missing();
+    };
+
+    // With an ACE the ACE system shows the toolhead's slots too, so discovery
+    // lists no kobra_x of its own.
+    const auto with_ace = discovery_of({"kx_toolchanger", "kx_filament", "ace", "ace_instance_0"});
+    CHECK_FALSE(missing(with_ace, "kobra_x"));
+    CHECK_FALSE(missing(with_ace, "ace"));
+    // The ACE gone is still told, and so is the toolhead on a printer without one.
+    const auto toolhead_only = discovery_of({"kx_toolchanger", "kx_filament"});
+    CHECK(missing(toolhead_only, "ace"));
+    CHECK_FALSE(missing(toolhead_only, "kobra_x"));
+    CHECK(missing(discovery_of({"ace", "ace_instance_0"}), "kobra_x"));
+}
+
 TEST_CASE("Inventory: roles, LED strips and filament systems count as in use", "[inventory]") {
     Config config;
     setup_printer_data(config, {{"fans", {{"part", "fan"}, {"hotend", "heater_fan hotend_fan"}}},

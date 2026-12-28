@@ -342,6 +342,9 @@ std::vector<Item> Inventory::classify(const std::vector<Discovered>& present,
     // A tool changer made of extruders goes away when one is marked Not a tool.
     const bool tools_trimmed = !non_tool_extruders().empty();
     const char* tool_changer = ams_type_traits(AmsType::TOOL_CHANGER).expected_hardware;
+    // With an ACE on a Kobra X the ACE system shows the toolhead's slots, and
+    // discovery lists no system of the toolhead's own.
+    const char* kx_toolhead = ams_type_traits(AmsType::KOBRA_X).expected_hardware;
     for (const auto& entry : entries_) {
         const std::string& name = entry.first;
         const bool is_present = std::any_of(present.begin(), present.end(),
@@ -350,6 +353,9 @@ std::vector<Item> Inventory::classify(const std::vector<Discovered>& present,
             continue;
         }
         if (tools_trimmed && name == tool_changer) {
+            continue;
+        }
+        if (hw.has_kx_toolchanger() && name == kx_toolhead) {
             continue;
         }
         const auto kind = kind_of(name);
