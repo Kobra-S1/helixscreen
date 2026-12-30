@@ -226,6 +226,9 @@ src/printer/ams_backend_happy_hare_dryer.cpp
 src/printer/ams_backend_happy_hare_edits.cpp
 src/printer/ams_backend_happy_hare_jobs.cpp
 src/printer/ams_backend_indx.cpp
+src/printer/ams_backend_kx.cpp
+src/printer/kx_toolhead.cpp
+src/printer/ams_backend_ace_kx.cpp
 src/printer/ams_backend_lane_status.cpp
 src/printer/ams_backend_multiace.cpp
 src/printer/ams_backend_openams.cpp
