@@ -84,3 +84,14 @@ TEST_CASE("yield_to_record clears only the fields the record states", "[ace][slo
     CHECK(hub.color_rgb.has_value());
     CHECK(hub.brand.has_value());
 }
+
+TEST_CASE("[kx_filament] writing lane_data keeps the ACE records private", "[ams][ace][kx]") {
+    json settings{{"ace", {{"moonraker_lane_sync_enabled", false}}},
+                  {"kx_filament",
+                   {{"moonraker_lane_sync", true}, {"moonraker_namespace", "lane_data"}}}};
+    CHECK(helix::ace::driver_writes_lane_data(settings));
+    settings["kx_filament"]["moonraker_lane_sync"] = false;
+    CHECK_FALSE(helix::ace::driver_writes_lane_data(settings));
+    settings["kx_filament"] = {{"moonraker_lane_sync", true}, {"moonraker_namespace", "other"}};
+    CHECK_FALSE(helix::ace::driver_writes_lane_data(settings));
+}
