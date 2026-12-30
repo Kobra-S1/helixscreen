@@ -33,6 +33,10 @@ SlotInfo read_slot(const nlohmann::json& entry, ams::LaneId lane);
 /// why [kx_filament] would refuse it.
 AmsError set_slot_command(int tool, int slot_index, const SlotInfo& info, std::string& gcode);
 
+/// Let the edit pending on @p lane wait only for what [kx_filament] states back,
+/// material and color. It stores no brand, product or spool link.
+void await_stated_only(ams::LaneId lane);
+
 /// "Checking T<n>" while a spool check runs, else empty.
 std::string spool_check_detail(const nlohmann::json& changer);
 

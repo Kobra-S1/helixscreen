@@ -352,3 +352,24 @@ TEST_CASE_METHOD(SharedMode, "Only the Kobra X direct inlets merge on the toolhe
         CHECK(helix::ui::fpath::get_data(canvas)->hub_on_toolhead == (unit == kToolheadUnit));
     }
 }
+
+TEST_CASE_METHOD(SharedMode, "A direct slot edit waits only for what kx_filament states back",
+                 "[ams][ace][kx]") {
+    start();
+    const int slot = kFirstDirect + 2;
+    const SlotInfo before = ace.get_slot_info(slot);
+    SlotInfo edit = before;
+    edit.brand = "Generic";
+    edit.product_name = "PLA";
+    edit.material = "PLA";
+    edit.color_rgb = 0x102030;
+    REQUIRE(ace.commit_user_edit(slot, before, edit).success());
+    REQUIRE(helix::ams::lane_sources(ace.lane_id(slot)).pending.has_value());
+
+    json filament = kx_filament(-1);
+    filament["slots"][2]["material"] = "PLA";
+    filament["slots"][2]["color"] = {16, 32, 48};
+    update({{"kx_filament", filament}});
+
+    CHECK_FALSE(helix::ams::lane_sources(ace.lane_id(slot)).pending.has_value());
+}

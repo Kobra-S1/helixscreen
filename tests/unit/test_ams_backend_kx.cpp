@@ -3,6 +3,7 @@
 // The Kobra X toolhead without an ACE: [kx_filament] states the slots,
 // [kx_toolchanger] changes tools.
 
+#include "test_helpers/registered_backend.h"
 #include "ui_test_utils.h"
 
 #include "ams_backend_kx.h"
@@ -161,4 +162,24 @@ TEST_CASE_METHOD(KxFixture, "Kobra X panel actions send the changer's commands",
     CHECK(kx.sent.back() == "KX_SET_ENDLESS_SPOOL MATCH=material");
     REQUIRE(kx.set_endless_spool_enabled(true).success());
     CHECK(kx.sent.back() == "KX_SET_ENDLESS_SPOOL ENABLE=1");
+}
+
+TEST_CASE_METHOD(KxFixture, "A Kobra X edit waits only for what kx_filament states back",
+                 "[ams][kx]") {
+    helix::test::RegisteredBackend<KxBackend> registered;
+    KxBackend& kx = *registered;
+    kx.handle_status(status(-1));
+    const SlotInfo before = kx.get_slot_info(0);
+    SlotInfo edit = before;
+    edit.brand = "Generic";
+    edit.product_name = "PLA";
+    edit.color_rgb = 0x102030;
+    REQUIRE(kx.commit_user_edit(0, before, edit).success());
+    REQUIRE(helix::ams::lane_sources(kx.lane_id(0)).pending.has_value());
+
+    json frame = status(-1);
+    frame["kx_filament"]["slots"][0]["color"] = {16, 32, 48};
+    kx.handle_status(frame);
+
+    CHECK_FALSE(helix::ams::lane_sources(kx.lane_id(0)).pending.has_value());
 }
