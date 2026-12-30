@@ -8,6 +8,7 @@
 #include "core/text_io.h"
 #include "filament_slot_override_store.h"
 #include "json_utils.h"
+#include "kx_toolhead.h"
 
 #include <spdlog/spdlog.h>
 
@@ -233,6 +234,13 @@ StatusResponse parse_status_response(const json& data) {
 }
 
 bool driver_writes_lane_data(const json& settings) {
+    // The Kobra X's [kx_filament] publishes every tool's lane, the ACE ones too.
+    const json* kx = json_util::find_object(settings, helix::kx::kFilament);
+    if (kx != nullptr && json_util::safe_bool(*kx, "moonraker_lane_sync", true) &&
+        json_util::safe_string(*kx, "moonraker_namespace", ams::kLaneDataNamespace) ==
+            ams::kLaneDataNamespace) {
+        return true;
+    }
     const json* ace = json_util::find_object(settings, "ace");
     if (ace == nullptr) {
         return true;
