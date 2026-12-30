@@ -576,6 +576,7 @@ TEST_CASE("Each backend row keeps its classification, spellings and telemetry na
         {AmsType::OPENAMS, "openams", false, false, true, false, nullptr, {"openams", "OpenAMS", "oams_manager"}},
         {AmsType::INDX, "indx", false, true, false, false, nullptr, {"indx", "INDX"}},
         {AmsType::LANE_STATUS, "lane_status", false, false, true, false, nullptr, {"lane_status", "Lane Status"}},
+        {AmsType::KOBRA_X, "kobra_x", false, false, true, false, nullptr, {"kobra_x", "Kobra X"}},
     };
     // clang-format on
     REQUIRE(std::size(rows) == std::size(helix::kAmsTypeTraits));

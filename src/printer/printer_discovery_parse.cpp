@@ -277,6 +277,9 @@ void PrinterDiscovery::parse_objects(const nlohmann::json& objects) {
         }
         // The Lane Status Surface's neutral object. Any filament system may
         // publish it, so it never claims a printer a backend of its own reads.
+        else if (name == "kx_toolchanger") {
+            has_kx_toolchanger_ = true;
+        }
         else if (name == lane_status::kObject) {
             has_lane_status_ = true;
         }
@@ -845,6 +848,10 @@ void PrinterDiscovery::register_detected_ams_systems() {
         if (mmu_type_ != AmsType::NONE) {
             detected_ams_systems_.push_back({mmu_type_, ams_type_to_string(mmu_type_)});
         }
+    } else if (has_kx_toolchanger_) {
+        // The Kobra X toolhead on its own; with an ACE the branch above wins.
+        mmu_type_ = AmsType::KOBRA_X;
+        detected_ams_systems_.push_back({mmu_type_, ams_type_to_string(mmu_type_)});
     } else if (has_snapmaker_) {
         // Native Snapmaker filament system (no aftermarket MMU)
         mmu_type_ = AmsType::SNAPMAKER;
@@ -1204,6 +1211,7 @@ void PrinterDiscovery::clear() {
     medusahc_object_name_.clear();
     has_indx_ = false;
     has_lane_status_ = false;
+    has_kx_toolchanger_ = false;
     has_save_variables_ = false;
     has_mod_params_ = false;
     has_spoollink_ = false;

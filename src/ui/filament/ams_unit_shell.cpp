@@ -73,6 +73,9 @@ constexpr ShellRow unreported_openams(const char* backend_slug, const char* unit
 }
 
 constexpr ShellRow kShellRows[] = {
+    // The Kobra X's own direct-fed spools, on their own or as the "ACE GEN2" unit beside ACEs.
+    {"kobra_x", nullptr, "kx_holder", nullptr, 0},
+    {"ace", "ace gen2", "kx_holder", nullptr, 0},
     {"ace", nullptr, "ace_pro", nullptr, 0},
     // Anchored type tokens come first, since an AFC instance name can be anything.
     // AFC calls the ACE Pro "ACE" and the ACE Pro 2 "ACE2"; one drawing is both.
@@ -174,6 +177,7 @@ constexpr ShellRow kShellRows[] = {
     {"ercf_rail", "ERCF"},
     {"htlf", "HTLF"},
     {"kms", "KMS"},
+    {"kx_holder", "Kobra X spool holder"},
     {"mmx", "MMX"},
     {"night_owl", "Night Owl"},
     {"qidi_box", "QIDI Box"},

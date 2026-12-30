@@ -201,6 +201,8 @@ struct UnitArtGeom {
     /// The lanes in the order the drawing paints their stacks, back to front; the runtime
     /// composes them in this order. Unset (all zero) means the lanes' own numbering.
     uint8_t order[kMaxArtLanes] = {};
+    /// A lane holding no filament draws no reel either, only what carries it.
+    bool bare_empty = false;
 
     /// The lane painted at position @p pos of the back-to-front order.
     [[nodiscard]] int lane_at(int pos) const {

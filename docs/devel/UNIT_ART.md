@@ -52,7 +52,7 @@ Each unit bakes at two tiers: `full` (320 px wide) and `thumb` (40 px wide, bold
 | `vents`, `vents_lit`, `far_vents` | Full tier, once per drawing: a flange's vents alone, centered on the flange; `vents_lit` is the filament seen through the near ones, drawn white for tinting. The far flange's inner face carries the same vents, open to the dark behind the spool |
 | carriage | For a unit with a sliding selector: the moving part, baked at gate 0 and shifted per gate |
 
-`<unit_art>` stacks them back to front, tints each lane that holds or still names a spool, and hides the tint of an empty one. A translucent filament's lane also gets the swatch checkerboard over its tint and under its shade (`laneN_checks`): an image cropped to the tint's own bounds, fill mask included, rebuilt only when that outline, the widget's size or the check tones move. A panel showing art is rebuilt on its next open after a theme switch, and any later lane update rebuilds the checks under the new tones (`docs/devel/COLOR_SWATCHES.md` § "Translucent filament"). A unit with no matching art hides the widget. Variants:
+`<unit_art>` stacks them back to front, tints each lane that holds or still names a spool, and hides the tint of an empty one. An empty lane keeps its bare reel, except in a drawing whose unit sets `bare_empty_bays` (the Kobra X holder), where it draws no reel either. A translucent filament's lane also gets the swatch checkerboard over its tint and under its shade (`laneN_checks`): an image cropped to the tint's own bounds, fill mask included, rebuilt only when that outline, the widget's size or the check tones move. A panel showing art is rebuilt on its next open after a theme switch, and any later lane update rebuilds the checks under the new tones (`docs/devel/COLOR_SWATCHES.md` § "Translucent filament"). A unit with no matching art hides the widget. Variants:
 
 - A unit built in several lane counts sets `lane_variants` and bakes each count to `assets/images/units/<id>/<n>/`. A lane count without baked art keeps the live tray shell and loses only the picture.
 - `stub_art` bakes a second drawing, the body alone with a tube per lane, under `stubs/`. Units that hold no spools (BMCU, MMX, 3MS, AD5X IFS) can show either look, chosen by `HELIX_UNIT_ART_FEEDER` (`docs/devel/ENVIRONMENT_VARIABLES.md#helix_unit_art_feeder`).
@@ -138,6 +138,7 @@ The unit view draws both the same way, Preston's call: the lanes leave the unit 
 |----------|-------|
 | internal | Box Turtle (1.0 open and enclosed, and 1.1), Bambu AMS 2 Pro, original Bambu AMS, OpenAMS, YAMMU, Creality CFS, Night Owl, ERCF and Tradrack (selectors) |
 | external | ACE Pro and ACE Pro 2 (each ACE under multiACE too), QIDI Box, HTLF, HTLF 2 (Claymore), AD5X IFS, Elegoo Canvas, EMU, BTT ViViD, BMCU, MMX, 3MS, KMS, Quattro Box, Bambu AMS Lite |
+| internal | Kobra X spool holder (merged in the toolhead) |
 | none | AMS HT (one lane), Flashforge VDS (a standalone dryer: each chamber feeds on its own) |
 | no combiner at all | Toolchangers, the Snapmaker U1's SnapSwap, INDX, MedusaHC: every lane runs to its own head |
 

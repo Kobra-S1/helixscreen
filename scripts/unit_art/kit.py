@@ -384,6 +384,8 @@ class UnitDef:
     # A rail's head-on drawing for the path screen: draw(scene, gates, tier) -> rail_face.FaceAnchors,
     # the carriage in its own layer at gate 0. Baked per lane variant under face/.
     face_art: Optional[Callable] = None
+    # A bay with no spool draws no reel either: an open holder, where an empty bay is just its bar.
+    bare_empty_bays: bool = False
 
 
 @dataclass
