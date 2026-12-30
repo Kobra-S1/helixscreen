@@ -262,6 +262,7 @@ AmsError AmsBackendKx::apply_user_edit(int slot_index, const SlotInfo& info) {
     if (AmsError valid = kx::set_slot_command(tool, slot_index, info, gcode); !valid.success()) {
         return valid;
     }
+    kx::await_stated_only(lane_id(slot_index));
     return execute_gcode(gcode);
 }
 
