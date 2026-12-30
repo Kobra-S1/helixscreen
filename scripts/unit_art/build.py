@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 
 from unit_art import head as head_kit, kit, png  # noqa: E402
-from unit_art.heads import default, a4t, anthead, bambu, creality_k1, creality_k2, dragonburner, medusahc, artillery_m1, qidi, sovol_sv08, sovol_zero, anycubic_kobra_s1, eva, qidi_x3, creality_cr10, eva3, ratrig_vcore4, prusa_mk4, elegoo_neptune4, sovol_sv06, sovol_sv07, sovol_m1d, elegoo_centauri, ender3, flashforge_ad5, flashforge_creator5, snapmaker_u1, xol, jabberwocky, mini_stealthburner, stealthburner  # noqa: E402
+from unit_art.heads import anycubic_kobra_x, default, a4t, anthead, bambu, creality_k1, creality_k2, dragonburner, medusahc, artillery_m1, qidi, sovol_sv08, sovol_zero, anycubic_kobra_s1, eva, qidi_x3, creality_cr10, eva3, ratrig_vcore4, prusa_mk4, elegoo_neptune4, sovol_sv06, sovol_sv07, sovol_m1d, elegoo_centauri, ender3, flashforge_ad5, flashforge_creator5, snapmaker_u1, xol, jabberwocky, mini_stealthburner, stealthburner  # noqa: E402
 from unit_art.units import (  # noqa: E402
     ace_pro,
     ad5x_ifs,
@@ -23,6 +23,7 @@ from unit_art.units import (  # noqa: E402
     ams_lite,
     ams_ht,
     bmcu,
+    kx_holder,
     box_turtle,
     box_turtle_11,
     btt_vivid,
@@ -56,6 +57,7 @@ UNITS = [
     kms.UNIT,
     ams_ht.UNIT,
     bmcu.UNIT,
+    kx_holder.UNIT,
     night_owl.UNIT,
     quattro_box.UNIT,
     mmx.UNIT,
@@ -94,6 +96,7 @@ HEADS = [
     medusahc.HEAD,
     sovol_zero.HEAD,
     anycubic_kobra_s1.HEAD,
+    anycubic_kobra_x.HEAD,
     eva.HEAD,
     qidi_x3.HEAD,
     creality_cr10.HEAD,
@@ -495,7 +498,7 @@ def _rounded(value):
 
 def _geometry_rows(unit):
     """(lanes, aspect, drawn box, bottom edge, ArtLaneGeom initialisers, silhouettes, lane order,
-    whether every spool turns) per baked lane count."""
+    whether every spool turns, whether an empty bay draws no reel) per baked lane count."""
     rows = []
     for _, lanes in art_dirs(unit, "."):
         scene = kit.Scene(kit.ART_CAMERA)
@@ -519,7 +522,7 @@ def _geometry_rows(unit):
         lane_rows = [lane_row(g) for g in geometry]
         rows.append((lanes, vw / vh, art_drawn_box(scene), art_bottom_edge(scene, geometry), lane_rows,
                      scene.stacks_hold_more_than_spools(), scene.lane_order(),
-                     scene.spools_turn()))
+                     scene.spools_turn(), unit.bare_empty_bays))
     return rows
 
 
@@ -603,7 +606,7 @@ def generate_shell_table(units):
     for unit in units:
         if unit.tray is None:
             continue
-        for lanes, aspect, drawn, edge, lane_rows, silhouettes, order, spins in _geometry_rows(unit):
+        for lanes, aspect, drawn, edge, lane_rows, silhouettes, order, spins, bare in _geometry_rows(unit):
             name = f"k_{unit.id}_{lanes}_lanes"
             out.append(f"constexpr ArtLaneGeom {name}[] = {{{', '.join(lane_rows)}}};")
             box = ", ".join(f"{v:.5f}f" for v in drawn)
@@ -613,6 +616,7 @@ def generate_shell_table(units):
                 ("true" if spins else "false", "false"),
                 ("true" if silhouettes else "false", "false"),
                 ("{" + ", ".join(str(lane) for lane in order) + "}", "{" + ", ".join(str(i) for i in range(lanes)) + "}"),
+                ("true" if bare else "false", "false"),
             ])
             geoms.append(f'    {{"{unit.id}", {lanes}, {aspect:.5f}f, {{{box}}}, {{{foot}}}, {name}{tail}}},')
     out += ["", "const UnitShell kShells[] = {"] + rows + ["};", "", "const UnitArtGeom kArtGeoms[] = {"] + geoms + ["};", "} // namespace", ""]

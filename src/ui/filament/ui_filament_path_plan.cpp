@@ -651,6 +651,9 @@ void place_head(HubFrameCtx& c) {
         const int32_t stub = hub_stub_height(g);
         f.hub_y = f.toolhead_y - stub - f.hub_h / 2;
         f.bypass_merge_y = f.toolhead_y - stub / 2;
+        // No sensor band or bypass needs the stub: the hub sits close on the head.
+        if (!data.has_toolhead_sensor && !lays_out_bypass(data))
+            f.hub_y = c.glyph_top - c.r - f.hub_h / 2;
     }
 }
 

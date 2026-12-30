@@ -7567,6 +7567,7 @@
     },
     {
       "id": "anycubic_kobra_x",
+      "toolhead_style": "anycubic_kobra_x",
       "name": "Anycubic Kobra X",
       "manufacturer": "Anycubic",
       "image": "anycubic-kobra-x.png",
