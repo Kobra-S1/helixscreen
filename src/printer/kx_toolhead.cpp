@@ -114,6 +114,17 @@ AmsError set_slot_command(int tool, int slot_index, const SlotInfo& info, std::s
     return AmsErrorHelper::success();
 }
 
+void await_stated_only(ams::LaneId lane) {
+    const auto pending = ams::lane_sources(lane).pending;
+    if (!pending) {
+        return;
+    }
+    ams::Observation never_stated = *pending;
+    never_stated.material.reset();
+    never_stated.color_rgb.reset();
+    ams::echo_pending(lane, never_stated);
+}
+
 std::string spool_check_detail(const json& changer) {
     const json check = changer.value("spool_check", json::object());
     if (!field(check, "running", false)) {
