@@ -3,7 +3,8 @@
 //
 // AmsBackendAce on the Anycubic Kobra X: [kx_toolchanger] owns every change,
 // and in shared mode its direct-fed inlets are one more unit, listed after the
-// ACE units and numbered before them, their records kept by [kx_filament].
+// ACE units and numbered before them. [kx_filament] keeps each direct spool's
+// material, color and temperature; the lane record keeps the rest.
 
 #if HELIX_HAS_ACE
 
@@ -78,6 +79,7 @@ std::string AmsBackendAce::change_tool_gcode(int tool) const {
 
 void AmsBackendAce::kx_forget_session_locked() {
     kx_snapshot_ = json::object();
+    kx_readings_.clear();
     if (kx_unit_ >= 0 && static_cast<size_t>(kx_unit_) < system_info_.units.size()) {
         clear_seated_slot_stamp_locked();
         system_info_.units.erase(system_info_.units.begin() + kx_unit_);
@@ -129,6 +131,7 @@ void AmsBackendAce::kx_rebuild_unit_locked() {
     (void)index_units_locked();
     for (size_t i = 0; i < slots.size(); ++i) {
         const int index = unit.first_slot_global_index + static_cast<int>(i);
+        kx_drop_stale_record_locked(index, slots[i]);
         SlotInfo slot = kx::read_slot(slots[i], lane_id(index));
         slot.slot_index = static_cast<int>(i);
         slot.global_index = index;
@@ -181,19 +184,71 @@ void AmsBackendAce::kx_apply_overlay_locked() {
     system_info_.operation_detail = kx::spool_check_detail(changer);
 }
 
-AmsError AmsBackendAce::kx_apply_user_edit(int slot_index, const SlotInfo& info) {
-    int tool = -1;
+helix::ams::EditPlan AmsBackendAce::kx_plan_edit_locked(int slot_index,
+                                                        const SlotInfo& edited) const {
+    helix::ams::EditPlan plan;
+    const SlotInfo* slot = system_info_.get_slot_global(slot_index);
+    AmsError valid = kx::set_slot_command(slot ? slot->mapped_tool : -1, slot_index, edited,
+                                          plan.command);
+    if (!valid.success()) {
+        plan.refusal = valid;
+    }
+    // An emptied slot has nothing left to describe.
+    plan.record = !edited.material.empty();
+    return plan;
+}
+
+std::string AmsBackendAce::kx_slot_identity_locked(int slot_index) const {
+    const json filament = kx_snapshot_.value(kx::kFilament, json::object());
+    const json slots = filament.value("slots", json::array());
+    const int i = slot_index - system_info_.units[static_cast<size_t>(kx_unit_)]
+                                   .first_slot_global_index;
+    return i >= 0 && i < static_cast<int>(slots.size())
+               ? kx::spool_identity(slots[static_cast<size_t>(i)])
+               : std::string();
+}
+
+void AmsBackendAce::kx_drop_stale_record_locked(int slot_index, const json& entry) {
+    const bool present = kx::spool_present(entry);
+    const std::string identity = kx::spool_identity(entry);
+    const auto before = kx_readings_.find(slot_index);
+    const bool pulled = before != kx_readings_.end() && before->second.first && !present;
+    const bool restated = before != kx_readings_.end() && before->second.second != identity;
+    kx_readings_[slot_index] = {present, identity};
+    const auto held = overrides_.find(slot_index);
+    if (held == overrides_.end() || held->second.fingerprint.empty()) {
+        return;
+    }
+    // Our own edit restates the spool too, as the one its record describes.
+    if (pulled || (restated && identity != held->second.fingerprint)) {
+        clear_override_locked(slot_index, nullptr, helix::ams::WriteCause::Reading);
+    }
+}
+
+void AmsBackendAce::kx_drop_restated_records() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        const SlotInfo* slot = system_info_.get_slot_global(slot_index);
-        tool = slot ? slot->mapped_tool : -1;
+        if (kx_unit_ < 0) {
+            return;
+        }
+        std::vector<int> stale;
+        for (const auto& [slot_index, record] : overrides_) {
+            // A spool swapped while nothing watched: no frame will tell.
+            if (kx_toolhead_slot_locked(slot_index) && !record.fingerprint.empty() &&
+                record.fingerprint != kx_slot_identity_locked(slot_index) &&
+                !helix::ams::lane_sources(lane_id(slot_index)).pending) {
+                stale.push_back(slot_index);
+            }
+        }
+        if (stale.empty()) {
+            return;
+        }
+        for (const int slot_index : stale) {
+            clear_override_locked(slot_index, nullptr, helix::ams::WriteCause::Reading);
+        }
+        kx_rebuild_unit_locked();
     }
-    std::string gcode;
-    if (AmsError valid = kx::set_slot_command(tool, slot_index, info, gcode); !valid.success()) {
-        return valid;
-    }
-    kx::await_stated_only(lane_id(slot_index));
-    return execute_gcode(gcode);
+    emit_event(EVENT_STATE_CHANGED);
 }
 
 std::string AmsBackendAce::with_kx_endless(const std::string& ace_gcode,

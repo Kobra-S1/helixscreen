@@ -20,6 +20,7 @@
 #include "printer_detector.h"
 #include "printer_discovery.h"
 #include "src/ui/filament/ui_filament_path_internal.h"
+#include "test_helpers/ace_test_access.h"
 #include "test_helpers/ace_backend_test_helper.h"
 #include "test_helpers/backend_user_edit.h"
 #include "test_helpers/registered_backend.h"
@@ -353,23 +354,97 @@ TEST_CASE_METHOD(SharedMode, "Only the Kobra X direct inlets merge on the toolhe
     }
 }
 
-TEST_CASE_METHOD(SharedMode, "A direct slot edit waits only for what kx_filament states back",
+namespace {
+
+// The toolhead slot the record tests edit, and its lane_data key.
+constexpr int kRecorded = kFirstDirect + 2;
+constexpr const char* kRecordKey = "lane3";
+
+struct SharedModeRecords : SharedMode {
+    SharedModeRecords() {
+        start();
+        // [kx_filament] publishes lane_data here, so the records are private.
+        const json settings = {
+            {"ace", {{"moonraker_lane_sync_enabled", false}}},
+            {"kx_filament",
+             {{"moonraker_lane_sync", true}, {"moonraker_namespace", "lane_data"}}}};
+        for (auto& call : std::vector(client.rpc_calls)) {
+            if (call.method == "printer.objects.query" &&
+                call.params["objects"].contains("configfile")) {
+                call.success_cb(
+                    {{"result", {{"status", {{"configfile", {{"settings", settings}}}}}}}});
+            }
+        }
+        settle();
+        REQUIRE(ace.lane_records_ready());
+    }
+
+    void settle() {
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+        helix::AceTestAccess::poll_lane_records(ace);
+        helix::ui::UpdateQueue::instance().drain_until_empty();
+    }
+
+    /// Slot 2 as [kx_filament] states it.
+    void states(const char* status, const char* material, const json& color) {
+        json filament = kx_filament(-1);
+        filament["slots"][2].update(
+            {{"status", status}, {"material", material}, {"color", color}});
+        update({{"kx_filament", filament}});
+        settle();
+    }
+
+    json record() {
+        return printer.client.mock_db_get(AmsBackendAce::kOverrideNamespace, kRecordKey);
+    }
+
+    void save_branded_spool() {
+        const SlotInfo before = ace.get_slot_info(kRecorded);
+        SlotInfo edit = before;
+        edit.brand = "Polymaker";
+        edit.material = "PLA";
+        edit.color_rgb = 0x102030;
+        REQUIRE(ace.commit_user_edit(kRecorded, before, edit).success());
+        settle();
+        states("ready", "PLA", {16, 32, 48});
+        REQUIRE_FALSE(record().is_null());
+    }
+};
+
+} // namespace
+
+TEST_CASE_METHOD(SharedModeRecords, "A toolhead slot keeps what kx_filament cannot store",
                  "[ams][ace][kx]") {
-    start();
-    const int slot = kFirstDirect + 2;
-    const SlotInfo before = ace.get_slot_info(slot);
-    SlotInfo edit = before;
-    edit.brand = "Generic";
-    edit.product_name = "PLA";
-    edit.material = "PLA";
-    edit.color_rgb = 0x102030;
-    REQUIRE(ace.commit_user_edit(slot, before, edit).success());
-    REQUIRE(helix::ams::lane_sources(ace.lane_id(slot)).pending.has_value());
+    save_branded_spool();
 
-    json filament = kx_filament(-1);
-    filament["slots"][2]["material"] = "PLA";
-    filament["slots"][2]["color"] = {16, 32, 48};
-    update({{"kx_filament", filament}});
+    CHECK(sent().rfind("KX_SET_SLOT T=2 MATERIAL=\"PLA\" COLOR=16,32,48", 0) == 0);
+    CHECK(ace.get_slot_info(kRecorded).brand == "Polymaker");
+    REQUIRE_FALSE(record().is_null());
+    CHECK(record()["helix_fingerprint"] == "PLA|102030");
+    CHECK_FALSE(helix::ams::lane_sources(ace.lane_id(kRecorded)).pending.has_value());
+}
 
-    CHECK_FALSE(helix::ams::lane_sources(ace.lane_id(slot)).pending.has_value());
+TEST_CASE_METHOD(SharedModeRecords, "A toolhead record goes with its spool", "[ams][ace][kx]") {
+    save_branded_spool();
+    SECTION("the spool is pulled out") {
+        states("empty", "PLA", {16, 32, 48});
+    }
+    SECTION("another client states another spool") {
+        states("ready", "PETG", {16, 32, 48});
+    }
+
+    CHECK(ace.get_slot_info(kRecorded).brand.empty());
+    CHECK(record().is_null());
+}
+
+TEST_CASE_METHOD(SharedModeRecords, "A record of a spool swapped unwatched is dropped",
+                 "[ams][ace][kx]") {
+    save_branded_spool();
+    json other = record();
+    other["helix_fingerprint"] = "PETG|000000";
+    printer.client.mock_db_set(AmsBackendAce::kOverrideNamespace, kRecordKey, other);
+    settle();
+
+    CHECK(ace.get_slot_info(kRecorded).brand.empty());
+    CHECK(record().is_null());
 }

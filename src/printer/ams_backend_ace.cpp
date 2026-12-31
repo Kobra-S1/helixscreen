@@ -805,23 +805,25 @@ bool AmsBackendAce::report_firmware_action_locked() {
 
 // Edits
 
-AmsError AmsBackendAce::apply_user_edit(int slot_index, const SlotInfo& edited) {
-    if (kx_toolhead_slot(slot_index)) {
-        return kx_apply_user_edit(slot_index, edited);
-    }
-    return AmsEngineBackend::apply_user_edit(slot_index, edited);
-}
-
 void AmsBackendAce::clear_slot_override(int slot_index) {
-    if (kx_toolhead_slot(slot_index)) {
-        return; // [kx_filament] keeps the record
+    if (!kx_toolhead_slot(slot_index)) {
+        AmsEngineBackend::clear_slot_override(slot_index);
+        return;
     }
-    AmsEngineBackend::clear_slot_override(slot_index);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        clear_override_locked(slot_index, nullptr, helix::ams::WriteCause::User);
+        kx_rebuild_unit_locked(); // [kx_filament]'s spool stays
+    }
+    emit_event(EVENT_STATE_CHANGED);
 }
 
 helix::ams::EditPlan AmsBackendAce::plan_edit_locked(int slot_index, const SlotInfo& /*before*/,
                                                      const SlotInfo& edited) const {
     helix::ams::EditPlan plan;
+    if (kx_toolhead_slot_locked(slot_index)) {
+        return kx_plan_edit_locked(slot_index, edited);
+    }
     if (!names_unit_in_commands()) {
         return plan; // nothing writes a slot, so the lane record is the edit
     }
@@ -848,6 +850,13 @@ helix::ams::EditPlan AmsBackendAce::plan_edit_locked(int slot_index, const SlotI
 
 std::function<void()> AmsBackendAce::on_edit_started_locked(int slot_index, const SlotInfo& before,
                                                             const SlotInfo& edited) {
+    if (kx_toolhead_slot_locked(slot_index)) {
+        if (!edited.material.empty()) {
+            overrides_[slot_index].fingerprint =
+                helix::kx::spool_identity(edited.material, edited.color_rgb);
+        }
+        return {};
+    }
     std::function<void()> put_back;
     if (names_unit_in_commands()) {
         const auto tag = tag_readings_.find(slot_index);
@@ -1761,6 +1770,7 @@ void AmsBackendAce::on_lane_records_read_locked() {
     lifetime_.token().defer("AmsBackendAce::lane_records_read", [this]() {
         judge_waiting_inserts();
         compare_hub_materials();
+        kx_drop_restated_records();
     });
 }
 
