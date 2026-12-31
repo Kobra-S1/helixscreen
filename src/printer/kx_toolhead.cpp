@@ -114,6 +114,18 @@ AmsError set_slot_command(int tool, int slot_index, const SlotInfo& info, std::s
     return AmsErrorHelper::success();
 }
 
+std::string spool_identity(const std::string& material, uint32_t rgb) {
+    return material.empty() ? std::string() : fmt::format("{}|{:06X}", material, rgb & 0xFFFFFFu);
+}
+
+std::string spool_identity(const json& entry) {
+    return spool_identity(field(entry, "material", std::string()), read_color(entry).value_or(0));
+}
+
+bool spool_present(const json& entry) {
+    return field(entry, "status", std::string()) == "ready" || field(entry, "loaded", false);
+}
+
 void await_stated_only(ams::LaneId lane) {
     const auto pending = ams::lane_sources(lane).pending;
     if (!pending) {

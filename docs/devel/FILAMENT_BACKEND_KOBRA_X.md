@@ -55,7 +55,10 @@ The direct inlets merge inside the toolhead, so this unit's view draws its hub o
 
 - A loaded direct spool (`kx_filament.slots[].loaded`) outranks ACEPRO's `current_index`.
 - A busy tool changer reads as an operation under way.
-- A direct slot is edited with `KX_SET_SLOT` and keeps no HelixScreen record.
+- A direct slot is edited with `KX_SET_SLOT`. Its lane record keeps what `[kx_filament]`
+  cannot store (brand, product, Spoolman link, weight) and names the spool's material and
+  color (`helix_fingerprint`). The record is dropped when the spool is pulled or
+  `[kx_filament]` states another material or color.
 - The endless spool switch and match mode set ACEPRO's and the toolhead's together.
 - Eject, Unload All and Check Spools are offered; eject only for direct slots.
 

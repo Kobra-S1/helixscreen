@@ -100,7 +100,6 @@ class AmsBackendAce : public AmsEngineBackend, public helix::ILoadedLaneKey {
     [[nodiscard]] std::string eject_unavailable_reason(int slot_index) const override;
     AmsError eject_lane(int slot_index) override;
     [[nodiscard]] std::string clear_spool_refusal(int slot_index) const override;
-    AmsError apply_user_edit(int slot_index, const SlotInfo& edited) override;
     void clear_slot_override(int slot_index) override;
 
     /// Also forgets the toolchange the driver last stated, so the next frame cannot raise the
@@ -253,7 +252,16 @@ class AmsBackendAce : public AmsEngineBackend, public helix::ILoadedLaneKey {
     void kx_apply_overlay_locked();
     /// Take back the SELECTING the overlay raised. Caller holds mutex_.
     void kx_clear_busy_locked();
-    AmsError kx_apply_user_edit(int slot_index, const SlotInfo& info);
+    /// KX_SET_SLOT for a direct inlet, with a record for what [kx_filament] cannot store.
+    [[nodiscard]] helix::ams::EditPlan kx_plan_edit_locked(int slot_index,
+                                                           const SlotInfo& edited) const;
+    [[nodiscard]] std::string kx_slot_identity_locked(int slot_index) const;
+    /// Drop a direct slot's record when @p entry shows its spool gone or another one.
+    void kx_drop_stale_record_locked(int slot_index, const nlohmann::json& entry);
+    /// The same for records read after the spool was swapped unwatched. Takes mutex_.
+    void kx_drop_restated_records();
+    /// Per direct slot, the last reading: a spool present, and its spool_identity().
+    std::map<int, std::pair<bool, std::string>> kx_readings_;
     /// @p ace_gcode, plus KX_SET_ENDLESS_SPOOL @p kx_argument when the
     /// toolhead has its own endless spool. Takes mutex_.
     [[nodiscard]] std::string with_kx_endless(const std::string& ace_gcode,
